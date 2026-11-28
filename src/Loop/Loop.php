@@ -49,12 +49,11 @@ final class Loop
 
     public static function get(?IoDriver $driver = null): self
     {
-        if (self::$instance === null) {
-            self::$instance = new self($driver ?? new StreamSelectDriver());
-        } elseif ($driver !== null) {
-            throw new LogicException('The event loop driver is already configured.');
+        if (self::$instance !== null) {
+            $driver === null || throw new LogicException('The event loop driver is already configured.');
+            return self::$instance;
         }
-        return self::$instance;
+        return self::$instance = new self($driver ?? (PollDriver::isAvailable() ? new PollDriver() : new StreamSelectDriver()));
     }
 
     private function __construct(IoDriver $driver)
