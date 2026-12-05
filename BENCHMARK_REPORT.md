@@ -1,7 +1,7 @@
 # Relatório de Benchmark e Análise de Performance: HttpClient
 
 > **Ferramenta:** `php benchmark.php` — 8 cenários comparando **Omegaalfa HttpClient**
-> (streams + Fibers + loop próprio) vs **Guzzle 7** (extensão cURL via `curl_multi`).
+> (streams + Fibers + `omegaalfa/async-loop`) vs **Guzzle 7** (extensão cURL via `curl_multi`).
 > Ambiente: PHP 8.5.4 (CLI), WSL2/Linux, servidores locais de teste com
 > `PHP_CLI_SERVER_WORKERS=16` em `127.0.0.1`. Iterações: 500 (batch de 25, warmup 50).
 >
@@ -23,7 +23,8 @@ representativa de comportamento HTTP. O cliente completou os cenários sem falha
 10 MB de pico acumulado. A seção 10 registra a rodada posterior à integração da Public
 Suffix List e do resolvedor RFC 3986; a seção 8 preserva a comparação histórica.
 
-O código atual espera prontidão de sockets via `Omegaalfa\HttpClient\Loop\Loop`, faz o connect TCP e
+O código atual espera prontidão de sockets via `Omegaalfa\Loop\Loop`, fornecido por
+`omegaalfa/async-loop`, faz o connect TCP e
 handshake TLS sem bloquear a Fiber, limita headers HTTP/SSE e aplica as correções de
 redirect, formulário, timeout e isolamento de cookies descritas na seção 9. Cada coluna
 de comparação da seção 8 vem de uma execução;
@@ -123,7 +124,7 @@ consumo reportado é o pico acumulado do processo e não uma medida de memória 
 
 ## 4. Correções incluídas nesta revisão
 
-- O loop próprio `Omegaalfa\HttpClient\Loop\Loop` aguarda readiness de leitura/escrita
+- O pacote `omegaalfa/async-loop`, usado por `Omegaalfa\Loop\Loop`, aguarda readiness de leitura/escrita
   sem consumir bytes antecipadamente; não há fallback de polling no transporte.
 - Conexões HTTPS usam TCP não bloqueante e handshake TLS cooperativo com o event loop.
   O caminho foi validado por testes HTTPS locais, inclusive via proxy CONNECT.
@@ -140,8 +141,8 @@ consumo reportado é o pico acumulado do processo e não uma medida de memória 
 - A resolução DNS do PHP ainda pode bloquear antes do connect TCP.
 - A Public Suffix List estática precisa ser atualizada em releases; a lista não é baixada
   durante as requisições. Em ambientes multi-tenant, também isole os cookie jars.
-- O loop de I/O é parte da biblioteca e expõe `Task`; a dependência externa
-  `omegaalfa/fiber-event-loop` foi removida. O loop é obtido por `Loop::get()`.
+- O loop de I/O é fornecido por `omegaalfa/async-loop` e expõe `Task`; o loop
+  compartilhado é obtido por `Loop::get()`.
 - Para conclusões de performance, rode o benchmark pelo menos três vezes em uma máquina
   ociosa e compare medianas. TLS padrão usa loopback; para medir DNS e rede externa,
   configure o modo remoto. Esses resultados dependem do ambiente e não são previsão direta
@@ -255,11 +256,11 @@ validação exaustiva de todas as extensões e casos-limite dos protocolos.
 
 ### Aplicado
 
-- O loop próprio `Omegaalfa\HttpClient\Loop\Loop` registra waits de leitura/escrita e
+- `Omegaalfa\Loop\Loop`, fornecido por `omegaalfa/async-loop`, registra waits de leitura/escrita e
   usa `stream_select` bloqueante quando não há tarefas prontas. O caminho padrão não faz
   polling cooperativo nem depende de alterações em `vendor/`.
 - A API assíncrona usa `Task` (`await`, `awaitAll`, `awaitAny`, `race` e `awaitSettled`);
-  chamadas que aguardam I/O fora de uma Fiber são conduzidas pelo loop incluído.
+  chamadas que aguardam I/O fora de uma Fiber são conduzidas pelo loop compartilhado.
 - Conexões HTTPS são abertas como TCP não bloqueante; o handshake TLS aguarda leitura do
   socket antes de tentar novamente. Os testes locais cobrem HTTPS direto e via CONNECT.
 - Respostas são rejeitadas acima de 64 KiB/100 linhas de headers; linhas SSE acima de
@@ -278,7 +279,7 @@ validação exaustiva de todas as extensões e casos-limite dos protocolos.
 - A Public Suffix List distribuída é um snapshot e não se atualiza sozinha; atualize o arquivo
   em releases periódicos. Aplicações multi-tenant também devem isolar seus cookie jars.
 - `Loop` é singleton obtido com `Loop::get()` e pode ser injetado em `AsyncHttpClient`;
-  a dependência `omegaalfa/fiber-event-loop` não é mais necessária.
+  a implementação vem da dependência `omegaalfa/async-loop`.
 - Os números de performance são de uma rodada por estado. Para decisões de release
   baseadas em diferença pequena, rode pelo menos três vezes em máquina ociosa e compare
   medianas; DNS remoto e proxies reais dependem do ambiente e só são medidos quando
@@ -308,13 +309,13 @@ processo, portanto a primeira resposta com um atributo `Domain` paga o custo de 
 O benchmark padrão não mede isoladamente esse caminho frio nem cookies cross-domain.
 
 
-## 11. Migração para o loop incluído
+## 11. Migração para o pacote de loop separado
 
-A partir desta revisão, o cliente usa `Omegaalfa\HttpClient\Loop\Loop` e `Task`,
-implementados em `src/Loop`. A dependência `omegaalfa/fiber-event-loop` foi removida
-do `composer.json`; nenhuma alteração em `vendor/` é necessária. A API assíncrona
-retorna `Task` em vez de `Future`, e consumidores devem atualizar os tipos/imports
-correspondentes. Esta mudança de tipo público pode exigir uma versão major.
+A partir desta revisão, o cliente usa `Omegaalfa\Loop\Loop` e `Task`,
+fornecidos por `omegaalfa/async-loop`; não há mais implementação do loop em
+`src/Loop` neste repositório. A API assíncrona retorna `Task` em vez de `Future`,
+e consumidores devem atualizar os tipos/imports correspondentes. Esta mudança
+de tipo público pode exigir uma versão major.
 
 ### Medição sem JIT após a migração
 
@@ -335,7 +336,7 @@ foram 6.300 respostas HTTP de performance bem-sucedidas no HttpClient e pico de 
 | Endpoint lento 150 ms | 6,61 | 6,61 | 0,0% | 151,4904 | 151,4090 | −0,1% |
 | Batch + latência | 767,66 | 483,83 | −37,0% | 32,9323 | 69,0427 | +109,7% |
 
-O resultado confirma que o loop incluído passa os cenários funcionais e preserva ou melhora
+O resultado confirma que o pacote de loop separado passa os cenários funcionais e preserva ou melhora
 cinco dos seis throughputs nesta rodada, mas também revela regressão importante em
 “Batch + latência”. O ganho do batch pequeno não compensa esse caso de uso. A migração do
 loop não deve ser divulgada como sem perda de performance até que esse cenário seja

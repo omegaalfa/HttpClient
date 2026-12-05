@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Omegaalfa\HttpClient\Http;
 
 use Fiber;
-use Omegaalfa\HttpClient\Loop\IoTimeoutException;
-use Omegaalfa\HttpClient\Loop\Loop;
-use Omegaalfa\HttpClient\Loop\StreamClosedException;
-use Omegaalfa\HttpClient\Loop\StreamSelectException;
-use Omegaalfa\HttpClient\Loop\Task;
+use Omegaalfa\Loop\IoTimeoutException;
+use Omegaalfa\Loop\Loop;
+use Omegaalfa\Loop\StreamClosedException;
+use Omegaalfa\Loop\StreamSelectException;
+use Omegaalfa\Loop\Task;
 use Omegaalfa\HttpClient\Http\Exceptions\ConnectionException;
 use Omegaalfa\HttpClient\Http\Exceptions\TimeoutException;
 
@@ -436,16 +436,14 @@ final class SocketTransport implements TransportInterface
      */
     private function assertSocketConnected($socket): void
     {
-        if (@stream_socket_get_name($socket, true) !== false) {
-            return;
-        }
-
-        // SO_ERROR só é consultado no caminho de erro: o Socket importado
-        // compartilha o fd e o encerra ao ser destruído.
         $errorCode = 0;
         $imported = @socket_import_stream($socket);
         if ($imported !== false) {
             $errorCode = (int)@socket_get_option($imported, SOL_SOCKET, SO_ERROR);
+        }
+
+        if ($errorCode === 0 && @stream_socket_get_name($socket, true) !== false) {
+            return;
         }
 
         $message = $errorCode > 0 && function_exists('socket_strerror')
@@ -797,7 +795,7 @@ final class SocketTransport implements TransportInterface
     private function waitForSocket($socket, bool $read, bool $write, float $timeoutSeconds, string $message, int $totalDeadlineNs): void
     {
         if (Fiber::getCurrent() === null) {
-            (new Task(fn () => $this->waitForSocket($socket, $read, $write, $timeoutSeconds, $message, $totalDeadlineNs)))->await();
+            await(new Task(fn () => $this->waitForSocket($socket, $read, $write, $timeoutSeconds, $message, $totalDeadlineNs)));
             return;
         }
 
@@ -820,6 +818,9 @@ final class SocketTransport implements TransportInterface
         } catch (IoTimeoutException $exception) {
             throw new TimeoutException($message, previous: $exception);
         } catch (StreamClosedException|StreamSelectException $exception) {
+            if ($write && !$read) {
+                throw new ConnectionException('Connection failed: Socket readiness failed', previous: $exception);
+            }
             throw new ConnectionException('Socket readiness failed', previous: $exception);
         }
 

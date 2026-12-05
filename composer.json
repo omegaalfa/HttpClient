@@ -24,12 +24,12 @@
     "php": ">=8.4",
     "ext-sockets": "*",
     "ext-openssl": "*",
-    "jeremykendall/php-domain-parser": "^6.4.0"
+    "omegaalfa/async-loop": "^1.0",
+    "jeremykendall/php-domain-parser": "^6.4"
   },
   "autoload": {
     "files": [
-      "src/Http/functions.php",
-      "src/Loop/functions.php"
+      "src/Http/functions.php"
     ],
     "psr-4": {
       "Omegaalfa\\HttpClient\\": "src/"
@@ -56,7 +56,8 @@
     "test-filter": "@php -d xdebug.mode=off vendor/bin/phpunit -c phpunit.xml.dist --filter",
     "test-stop-on-failure": "@php -d xdebug.mode=off vendor/bin/phpunit -c phpunit.xml.dist --stop-on-failure",
     "quality:stan": "phpstan analyse --configuration=phpstan.neon",
-    "quality:cs": "php-cs-fixer fix --dry-run --diff --allow-risky=yes --config=.php-cs-fixer.php",
+    "quality:cs": "@php tools/php-cs-fixer.php fix --dry-run --diff --allow-risky=yes --sequential --config=.php-cs-fixer.php",
+    "quality:fix": "@php tools/php-cs-fixer.php fix --allow-risky=yes --config=.php-cs-fixer.php",
     "quality:mutation": "infection --configuration=infection.json5 --test-framework=phpunit --threads=1 --min-msi=60",
     "quality": [
       "@quality:stan",

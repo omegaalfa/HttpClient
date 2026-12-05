@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Omegaalfa\HttpClient\Http;
 
 use Fiber;
-use Omegaalfa\HttpClient\Loop\IoTimeoutException;
-use Omegaalfa\HttpClient\Loop\Loop;
-use Omegaalfa\HttpClient\Loop\StreamClosedException;
-use Omegaalfa\HttpClient\Loop\StreamSelectException;
-use Omegaalfa\HttpClient\Loop\Task;
+use Omegaalfa\Loop\IoTimeoutException;
+use Omegaalfa\Loop\Loop;
+use Omegaalfa\Loop\StreamClosedException;
+use Omegaalfa\Loop\StreamSelectException;
+use Omegaalfa\Loop\Task;
 use Omegaalfa\HttpClient\Http\Exceptions\ConnectionException;
 use Omegaalfa\HttpClient\Http\Exceptions\TimeoutException;
 use RuntimeException;
@@ -270,7 +270,7 @@ final class StreamResponse
         try {
             $wait = fn () => $this->loop->waitReadable($this->socket, $remainingSeconds);
             if (Fiber::getCurrent() === null) {
-                (new Task($wait))->await();
+                await(new Task($wait));
             } else {
                 $wait();
             }

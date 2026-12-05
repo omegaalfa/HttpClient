@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Omegaalfa\HttpClient\Http;
 
 use InvalidArgumentException;
-use Omegaalfa\HttpClient\Loop\BoundedChannel;
-use Omegaalfa\HttpClient\Loop\Task;
+use LogicException;
+use Omegaalfa\Loop\BoundedChannel;
+use Omegaalfa\Loop\Loop;
+use Omegaalfa\Loop\Task;
 use Throwable;
 
 /**
@@ -14,7 +16,20 @@ use Throwable;
  */
 function await(Task $task): mixed
 {
-    return $task->await();
+    Loop::get()->taskObserved($task);
+
+    try {
+        return $task->await();
+    } catch (LogicException $diagnostic) {
+        // The loop may report a failed task before Task::await() can rethrow
+        // its original exception when driving from top-level code.
+        if ($task->getState() === Task::FAILED && $task->getError() !== null) {
+            Loop::get()->taskObserved($task);
+            throw $task->getError();
+        }
+
+        throw $diagnostic;
+    }
 }
 
 /**
@@ -27,17 +42,26 @@ function awaitAll(array $tasks): array
         if (!$task instanceof Task) {
             throw new InvalidArgumentException('awaitAll expects only Task instances');
         }
-    }
 
-    // The group owns every child's failure, including later children that
-    // won't be awaited if an earlier child rejects.
-    foreach ($tasks as $task) {
-        $task->markObserved();
     }
 
     $results = [];
+    $errors = [];
     foreach ($tasks as $key => $task) {
-        $results[$key] = $task->await();
+        Loop::get()->taskObserved($task);
+        try {
+            $results[$key] = $task->await();
+        } catch (Throwable $error) {
+            Loop::get()->taskObserved($task);
+            if ($task->getState() === Task::FAILED && $task->getError() !== null) {
+                $error = $task->getError();
+            }
+            $errors[$key] = $error;
+        }
+    }
+
+    if ($errors !== []) {
+        throw reset($errors);
     }
 
     return $results;
@@ -60,6 +84,7 @@ function awaitAny(array $tasks): array
         if (!$task instanceof Task) {
             throw new InvalidArgumentException('awaitAny expects only Task instances');
         }
+
     }
 
     $channel = new BoundedChannel(count($tasks));
@@ -69,6 +94,7 @@ function awaitAny(array $tasks): array
             try {
                 $result = ['key' => $key, 'value' => $task->await()];
             } catch (Throwable $error) {
+                Loop::get()->taskObserved($task);
                 $result = ['key' => $key, 'error' => $error];
             }
 
@@ -112,22 +138,28 @@ function awaitSettled(array $tasks): array
         if (!$task instanceof Task) {
             throw new InvalidArgumentException('awaitSettled expects only Task instances');
         }
+
     }
 
-    $results = [];
-    foreach ($tasks as $key => $task) {
-        try {
-            $results[$key] = [
-                'state' => 'fulfilled',
-                'value' => $task->await(),
-            ];
-        } catch (Throwable $exception) {
-            $results[$key] = [
-                'state' => 'rejected',
-                'reason' => $exception,
-            ];
+    $aggregate = new Task(static function () use ($tasks): array {
+        $results = [];
+        foreach ($tasks as $key => $task) {
+            try {
+                $results[$key] = [
+                    'state' => 'fulfilled',
+                    'value' => $task->await(),
+                ];
+            } catch (Throwable $exception) {
+                Loop::get()->taskObserved($task);
+                $results[$key] = [
+                    'state' => 'rejected',
+                    'reason' => $task->getError() ?? $exception,
+                ];
+            }
         }
-    }
 
-    return $results;
+        return $results;
+    });
+
+    return $aggregate->await();
 }

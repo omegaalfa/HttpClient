@@ -1,9 +1,9 @@
 # Omegaalfa HttpClient
 
-Cliente HTTP assíncrono para PHP 8.4 baseado em Fibers e no event loop próprio
-`Omegaalfa\HttpClient\Loop`.
+Cliente HTTP assíncrono para PHP 8.4 baseado em Fibers e no pacote de event loop
+`omegaalfa/async-loop`.
 
-O foco desta biblioteca é oferecer uma API fluente, previsível e extensível para I/O HTTP de alta performance sem depender de Amp, ReactPHP ou outro event loop externo.
+O foco desta biblioteca é oferecer uma API fluente, previsível e extensível para I/O HTTP de alta performance usando o loop cooperativo fornecido por `omegaalfa/async-loop`.
 
 ## Visão geral
 
@@ -22,7 +22,7 @@ Esta biblioteca fornece:
 
 - PHP >= 8.4
 - Extensão `ext-sockets`
-- O event loop cooperativo vem incluído no pacote; não há dependência externa de event loop.
+- O event loop cooperativo é fornecido pela dependência `omegaalfa/async-loop`.
 
 ## Instalação
 
@@ -30,9 +30,9 @@ Esta biblioteca fornece:
 composer require omegaalfa/http-client
 ```
 
-O pacote não requer `omegaalfa/fiber-event-loop`; a implementação usada pelo
-cliente é mantida em `src/Loop` e exposta no namespace
-`Omegaalfa\HttpClient\Loop`.
+O pacote instala `omegaalfa/async-loop` como dependência. O HttpClient consome
+as classes desse pacote pelo namespace `Omegaalfa\Loop`; a implementação do
+loop não fica mais em `src/Loop` deste repositório.
 
 ## Início rápido
 
@@ -65,7 +65,7 @@ O pacote trabalha com estes blocos:
 - `CookieJar`: armazenamento e envio automático de cookies
 - `MultipartBuilder`: construção de multipart/form-data
 - `ConcurrentExecutor`: primitivas de concorrência
-- `Loop` e `Task`: agendamento cooperativo, timers e readiness de streams
+- `Loop` e `Task` (`omegaalfa/async-loop`): agendamento cooperativo, timers e readiness de streams
 - `TransportInterface` + `SocketTransport`: fronteira de rede injetável (sockets TCP/TLS, proxy, redirects)
 - `Testing\MockTransport`: transporte de teste para consumidores, sem rede
 - `ConnectionPool`: reuso de sockets por origem
@@ -75,15 +75,15 @@ Para exemplos passo a passo organizados por tarefa, consulte o
 [Guia de casos de uso](docs/USE_CASES.md). Este README também contém uma
 [referência dos métodos públicos](#referência-da-api).
 
-### Event loop incluído
+### Event loop
 
-O cliente usa `Omegaalfa\HttpClient\Loop\Loop`, sem depender de um pacote de
-event loop externo. `Loop::get()` devolve a instância singleton usada pelo
-cliente; os métodos HTTP retornam `Omegaalfa\HttpClient\Loop\Task`.
+O cliente usa `Omegaalfa\Loop\Loop` e `Omegaalfa\Loop\Task`, fornecidos pelo
+pacote `omegaalfa/async-loop`. `Loop::get()` devolve a instância singleton usada
+pelo cliente; os métodos HTTP retornam `Task` desse pacote.
 
 ```php
-use Omegaalfa\HttpClient\Loop\Loop;
-use Omegaalfa\HttpClient\Loop\Task;
+use Omegaalfa\Loop\Loop;
+use Omegaalfa\Loop\Task;
 
 $loop = Loop::get();
 $task = new Task(static function (): string {
@@ -95,18 +95,19 @@ echo $task->await();
 ```
 
 Para timers, I/O de streams, cancelamento, limites de concorrência e canais,
-consulte [`src/Loop/README.md`](src/Loop/README.md). `await()` executa o loop
-quando chamado fora de uma tarefa; dentro de uma tarefa, suspende apenas a Fiber
-atual.
+consulte a [documentação do pacote `omegaalfa/async-loop`](https://github.com/omegaalfa/async-loop).
+`await()` executa o loop quando chamado fora de uma tarefa; dentro de uma tarefa,
+suspende apenas a Fiber atual.
 
 ### Migração da versão anterior
 
 - O tipo retornado pelos métodos HTTP mudou de `Future` para `Task`.
-- A dependência Composer `omegaalfa/fiber-event-loop` foi removida.
+- O loop foi separado do HttpClient e passou a ser a dependência Composer
+  `omegaalfa/async-loop`.
 - Para injetar o loop, passe `Loop::get()`; normalmente basta deixar o cliente
-  usar essa instância automaticamente.
-- Imports de tipos do pacote externo devem ser substituídos pelos tipos de
-  `Omegaalfa\HttpClient\Loop`, como `Task` e `Loop`.
+  usar a instância singleton automaticamente.
+- Imports de `Task`, `Loop` e demais primitivas assíncronas devem vir de
+  `Omegaalfa\Loop`.
 
 ## Exemplo completo de uso
 
@@ -462,9 +463,8 @@ foreach ($responses as $key => $response) {
 }
 ```
 
-Se uma requisição falhar, `awaitAll()` propaga a primeira exceção na ordem das
-chaves. As demais Tasks continuam executando, mas seus erros são considerados
-tratados pelo grupo e não aparecem depois como falhas não observadas. Cancelar a
+Se uma requisição falhar, `awaitAll()` aguarda as demais Tasks para consumir todos
+os resultados e então propaga a primeira exceção na ordem das chaves. Cancelar a
 Task que está chamando `awaitAll()` não cancela automaticamente as requisições
 filhas; cancele-as explicitamente se esse for o comportamento desejado.
 
@@ -707,17 +707,17 @@ Também é possível injetar sua própria implementação de `TransportInterface
 
 ## Referência da API
 
-Os métodos HTTP retornam um `Task`. `await()` obtém o resultado e executa o loop
-até a operação terminar. Você pode iniciar várias requisições antes de aguardar
-seus resultados para que elas avancem em conjunto. O loop padrão é singleton e
-está disponível em `Omegaalfa\HttpClient\Loop\Loop::get()`.
+Os métodos HTTP retornam um `Task` de `omegaalfa/async-loop`. `await()` obtém o
+resultado e executa o loop até a operação terminar. Você pode iniciar várias
+requisições antes de aguardar seus resultados para que elas avancem em conjunto.
+O loop padrão é singleton e está disponível em `Omegaalfa\Loop\Loop::get()`.
 
 ### AsyncHttpClient
 
 Normalmente, crie o cliente sem argumentos: `new AsyncHttpClient()`. O
-construtor também aceita `Loop::get()`, `options`, `connectionPool` e `transport`.
-O loop próprio é singleton; use o transporte injetável para testes e integrações
-especiais.
+construtor também aceita uma instância de `Loop`, `options`, `connectionPool` e
+`transport`. O loop fornecido por `omegaalfa/async-loop` é singleton por padrão;
+use o transporte injetável para testes e integrações especiais.
 
 #### Requisições com resposta completa
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Omegaalfa\HttpClient\Http;
 
-use Omegaalfa\HttpClient\Loop\Loop;
+use Omegaalfa\Loop\Loop;
 use Omegaalfa\HttpClient\Http\Exceptions\ConnectionException;
 use Omegaalfa\HttpClient\Http\CookieJar;
 use Omegaalfa\HttpClient\Http\Headers;

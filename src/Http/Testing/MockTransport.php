@@ -11,7 +11,7 @@ use Omegaalfa\HttpClient\Http\RequestOptions;
 use Omegaalfa\HttpClient\Http\Response;
 use Omegaalfa\HttpClient\Http\StreamResponse;
 use Omegaalfa\HttpClient\Http\TransportInterface;
-use Omegaalfa\HttpClient\Loop\Loop;
+use Omegaalfa\Loop\Loop;
 use RuntimeException;
 use Throwable;
 

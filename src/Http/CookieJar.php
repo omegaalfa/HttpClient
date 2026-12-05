@@ -9,7 +9,7 @@ use Pdp\Rules;
 
 final class CookieJar
 {
-    private const PUBLIC_SUFFIX_LIST_PATH = __DIR__ . '/../../resources/public_suffix_list.dat';
+    private const string PUBLIC_SUFFIX_LIST_PATH = __DIR__ . '/../../resources/public_suffix_list.dat';
 
     private static ?Rules $publicSuffixRules = null;
 
@@ -28,7 +28,7 @@ final class CookieJar
         bool $httpOnly = false,
         bool $hostOnly = false
     ): void {
-        $domain = ltrim(strtolower($domain), '.');
+        $domain = strtolower(ltrim($domain, '.'));
         $path = $path === '' ? '/' : $path;
 
         $this->cookies[$domain][$path][$name] = [
@@ -82,7 +82,7 @@ final class CookieJar
 
                     if ($key === 'domain') {
                         $hasDomainAttribute = $attributeValue !== '';
-                        $domain = ltrim(strtolower($attributeValue), '.');
+                        $domain = strtolower(ltrim($attributeValue, '.'));
                     } elseif ($key === 'path') {
                         $path = $attributeValue;
                     } elseif ($key === 'expires') {

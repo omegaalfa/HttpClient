@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Omegaalfa\HttpClient\Http;
 
-use Omegaalfa\HttpClient\Loop\Loop;
-use Omegaalfa\HttpClient\Loop\Task;
+use Omegaalfa\Loop\Loop;
+use Omegaalfa\Loop\Task;
 use Omegaalfa\HttpClient\Http\Exceptions\ConnectionException;
 use Omegaalfa\HttpClient\Http\Exceptions\HttpException;
 use Omegaalfa\HttpClient\Http\Exceptions\TimeoutException;

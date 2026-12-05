@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Tests\Omegaalfa\HttpClient\Http;
 
 use InvalidArgumentException;
-use Omegaalfa\HttpClient\Loop\Loop;
-use Omegaalfa\HttpClient\Loop\Task;
+use Omegaalfa\Loop\Loop;
+use Omegaalfa\Loop\Task;
 use PHPUnit\Framework\TestCase;
 
 use function Omegaalfa\HttpClient\Http\await;
@@ -14,7 +14,7 @@ use function Omegaalfa\HttpClient\Http\awaitAll;
 use function Omegaalfa\HttpClient\Http\awaitAny;
 use function Omegaalfa\HttpClient\Http\awaitSettled;
 use function Omegaalfa\HttpClient\Http\race;
-use function Omegaalfa\HttpClient\Loop\awaitAll as loopAwaitAll;
+use function Omegaalfa\Loop\awaitAll as loopAwaitAll;
 
 final class FunctionsTest extends TestCase
 {
@@ -49,7 +49,7 @@ final class FunctionsTest extends TestCase
         self::assertSame([], awaitAll([]));
     }
 
-    public function testAwaitAllObservesLaterChildFailuresAfterFirstFailure(): void
+    public function testAwaitAllObservesAllChildrenBeforePropagatingFirstFailure(): void
     {
         $firstError = new \RuntimeException('first failure');
         $laterError = new \RuntimeException('later failure');
@@ -67,8 +67,6 @@ final class FunctionsTest extends TestCase
         } catch (\RuntimeException $error) {
             self::assertSame($firstError, $error);
         }
-
-        Loop::get()->run();
 
         self::assertSame(Task::FAILED, $later->getState());
         self::assertSame($laterError, $later->getError());
@@ -126,7 +124,7 @@ final class FunctionsTest extends TestCase
         try {
             $groupCaller->await();
             self::fail('The group caller should have been cancelled.');
-        } catch (\Omegaalfa\HttpClient\Loop\TaskCancelled) {
+        } catch (\Omegaalfa\Loop\TaskCancelled) {
             self::assertSame(Task::CANCELLED, $groupCaller->getState());
         }
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Omegaalfa\HttpClient\Http\Testing;
 
-use Omegaalfa\HttpClient\Loop\Task;
+use Omegaalfa\Loop\Task;
 use Omegaalfa\HttpClient\Http\Headers;
 use Omegaalfa\HttpClient\Http\Request;
 use Omegaalfa\HttpClient\Http\RequestOptions;
