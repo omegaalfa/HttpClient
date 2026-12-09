@@ -37,8 +37,10 @@ final class ResponseTest extends TestCase
         $assoc = $response->json(true);
         $object = $response->json(false);
 
+        self::assertIsArray($assoc);
         self::assertSame(10, $assoc['id']);
-        self::assertSame('omega', $object->name);
+        self::assertIsObject($object);
+        self::assertSame('omega', get_object_vars($object)['name'] ?? null);
     }
 
     public function testJsonDecodingUsesCacheForObjectMode(): void

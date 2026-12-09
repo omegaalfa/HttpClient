@@ -9,6 +9,7 @@ use Tests\Omegaalfa\HttpClient\Support\LocalConnectProxyServer;
 use Tests\Omegaalfa\HttpClient\Support\LocalHttpsServer;
 use Tests\Omegaalfa\HttpClient\Support\SelfSignedCertificate;
 use PHPUnit\Framework\TestCase;
+use Tests\Omegaalfa\HttpClient\Support\TestValues;
 
 use function Omegaalfa\HttpClient\Http\await;
 
@@ -39,7 +40,7 @@ final class HttpsProxyIntegrationTest extends TestCase
             ->withFollowRedirects(false);
 
         $response = await($client->get(self::$httpsServer->baseUrl() . '/secure'));
-        $data = $response->json();
+        $data = TestValues::jsonObject($response);
 
         self::assertSame(200, $response->status());
         self::assertTrue($data['ok']);
@@ -56,6 +57,6 @@ final class HttpsProxyIntegrationTest extends TestCase
         $response = await($client->get(self::$httpsServer->baseUrl() . '/direct'));
 
         self::assertSame(200, $response->status());
-        self::assertSame('/direct', $response->json()['path']);
+        self::assertSame('/direct', TestValues::jsonObject($response)['path']);
     }
 }

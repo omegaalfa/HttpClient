@@ -11,6 +11,7 @@ use Omegaalfa\HttpClient\Http\MultipartBuilder;
 use Omegaalfa\HttpClient\Http\SseEvent;
 use PHPUnit\Framework\TestCase;
 use Tests\Omegaalfa\HttpClient\Support\LocalHttpServer;
+use Tests\Omegaalfa\HttpClient\Support\TestValues;
 
 use function Omegaalfa\HttpClient\Http\await;
 
@@ -36,12 +37,12 @@ final class AsyncHttpClientIntegrationTest extends TestCase
     {
         $client = new AsyncHttpClient();
         $response = await($client->get(self::$server->baseUrl() . '/json', ['lang' => 'pt-BR']));
-        $data = $response->json();
+        $data = TestValues::jsonObject($response);
 
         self::assertSame(200, $response->status());
         self::assertTrue($data['ok']);
         self::assertSame('GET', $data['method']);
-        self::assertSame('pt-BR', $data['query']['lang']);
+        self::assertSame('pt-BR', TestValues::arrayField($data, 'query')['lang'] ?? null);
     }
 
     public function testHeadRequestReturnsHeadersWithEmptyBody(): void
@@ -67,7 +68,7 @@ final class AsyncHttpClientIntegrationTest extends TestCase
     {
         $client = (new AsyncHttpClient())->withCompression();
         $response = await($client->get(self::$server->baseUrl() . '/gzip'));
-        $data = $response->json();
+        $data = TestValues::jsonObject($response);
 
         self::assertSame(200, $response->status());
         self::assertSame('gzip', $data['accept_encoding']);
@@ -78,7 +79,7 @@ final class AsyncHttpClientIntegrationTest extends TestCase
     {
         $client = new AsyncHttpClient();
         $response = await($client->get(self::$server->baseUrl() . '/gzip'));
-        $data = $response->json();
+        $data = TestValues::jsonObject($response);
 
         self::assertSame(200, $response->status());
         self::assertNull($data['accept_encoding']);
@@ -104,12 +105,12 @@ final class AsyncHttpClientIntegrationTest extends TestCase
             'userId' => 1,
         ]));
 
-        $data = $response->json();
+        $data = TestValues::jsonObject($response);
 
         self::assertSame(200, $response->status());
         self::assertSame('POST', $data['method']);
-        self::assertStringContainsString('application/json', (string) $data['content_type']);
-        self::assertStringContainsString('"title":"integration"', $data['raw']);
+        self::assertStringContainsString('application/json', TestValues::stringField($data, 'content_type'));
+        self::assertStringContainsString('"title":"integration"', TestValues::stringField($data, 'raw'));
     }
 
     public function testFollowRedirectsAndMarkRedirectedResponse(): void
@@ -118,7 +119,7 @@ final class AsyncHttpClientIntegrationTest extends TestCase
             ->withFollowRedirects(3);
 
         $response = await($client->get(self::$server->baseUrl() . '/redirect'));
-        $data = $response->json();
+        $data = TestValues::jsonObject($response);
 
         self::assertSame(200, $response->status());
         self::assertTrue($response->redirected());
@@ -133,7 +134,7 @@ final class AsyncHttpClientIntegrationTest extends TestCase
             ->withHeader('Cookie', 'manual=1');
 
         $response = await($client->get(self::$server->baseUrl() . '/redirect-echo'));
-        $data = $response->json();
+        $data = TestValues::jsonObject($response);
 
         self::assertSame(200, $response->status());
         self::assertTrue($response->redirected());
@@ -150,12 +151,12 @@ final class AsyncHttpClientIntegrationTest extends TestCase
 
         // 127.0.0.1 -> 127.0.0.2: loopback local, mas origem diferente.
         $response = await($client->get(self::$server->baseUrl() . '/redirect-cross-host'));
-        $data = $response->json();
+        $data = TestValues::jsonObject($response);
 
         self::assertSame(200, $response->status());
         self::assertTrue($response->redirected());
-        self::assertNull($data['authorization']);
-        self::assertNull($data['cookie']);
+        self::assertNull($data['authorization'] ?? null);
+        self::assertNull($data['cookie'] ?? null);
     }
 
     public function testCookieJarStoresAndSendsCookiesAutomatically(): void
@@ -166,9 +167,9 @@ final class AsyncHttpClientIntegrationTest extends TestCase
         self::assertSame(200, $setCookie->status());
 
         $checkCookie = await($client->get(self::$server->baseUrl() . '/check-cookie'));
-        $data = $checkCookie->json();
+        $data = TestValues::jsonObject($checkCookie);
 
-        self::assertStringContainsString('session_id=abc123', $data['cookie']);
+        self::assertStringContainsString('session_id=abc123', TestValues::stringField($data, 'cookie'));
     }
 
     public function testInvalidUrlRaisesConnectionException(): void
@@ -228,15 +229,17 @@ final class AsyncHttpClientIntegrationTest extends TestCase
 
             $client = new AsyncHttpClient();
             $response = await($client->post(self::$server->baseUrl() . '/post', body: ['meta' => 'x'], multipart: $multipart));
-            $data = $response->json();
+            $data = TestValues::jsonObject($response);
 
             self::assertSame(200, $response->status());
-            self::assertStringContainsString('multipart/form-data', (string) $data['content_type']);
-            self::assertSame('demo-file', $data['post']['description']);
-            self::assertSame('x', $data['post']['meta']);
-            self::assertSame('demo.txt', $data['files']['document']['name']);
-            self::assertSame('text/plain', $data['files']['document']['type']);
-            self::assertSame('multipart-demo-content', $data['files']['document']['content']);
+            self::assertStringContainsString('multipart/form-data', TestValues::stringField($data, 'content_type'));
+            $post = TestValues::arrayField($data, 'post');
+            self::assertSame('demo-file', TestValues::stringField($post, 'description'));
+            self::assertSame('x', TestValues::stringField($post, 'meta'));
+            $document = TestValues::arrayField(TestValues::arrayField($data, 'files'), 'document');
+            self::assertSame('demo.txt', TestValues::stringField($document, 'name'));
+            self::assertSame('text/plain', TestValues::stringField($document, 'type'));
+            self::assertSame('multipart-demo-content', TestValues::stringField($document, 'content'));
         } finally {
             if (is_file($tmpFile)) {
                 unlink($tmpFile);
@@ -253,7 +256,7 @@ final class AsyncHttpClientIntegrationTest extends TestCase
         await($client->get(self::$server->baseUrl() . '/retry-reset'));
         $response = await($client->get(self::$server->baseUrl() . '/retry-500'));
         $counter = await($client->get(self::$server->baseUrl() . '/retry-counter'));
-        $counterData = $counter->json();
+        $counterData = TestValues::jsonObject($counter);
 
         self::assertSame(500, $response->status());
         self::assertSame(3, $counterData['count'], 'Expected 1 original attempt + 2 retries.');
@@ -270,7 +273,7 @@ final class AsyncHttpClientIntegrationTest extends TestCase
 
         $response = await($client->post(self::$server->baseUrl() . '/retry-500', ['kind' => 'create']));
         $counter = await($client->get(self::$server->baseUrl() . '/retry-counter'));
-        $counterData = $counter->json();
+        $counterData = TestValues::jsonObject($counter);
 
         self::assertSame(500, $response->status());
         self::assertSame(1, $counterData['count'], 'POST should not be retried by default.');
@@ -283,10 +286,10 @@ final class AsyncHttpClientIntegrationTest extends TestCase
             ->withProxy($proxyAddress);
 
         $response = await($client->get(self::$server->baseUrl() . '/json', ['proxy' => 'on']));
-        $data = $response->json();
+        $data = TestValues::jsonObject($response);
 
         self::assertSame(200, $response->status());
-        self::assertSame('on', $data['query']['proxy']);
+        self::assertSame('on', TestValues::arrayField($data, 'query')['proxy'] ?? null);
     }
 
     public function testStreamRequestReadsIncrementalChunks(): void
@@ -408,7 +411,7 @@ final class AsyncHttpClientIntegrationTest extends TestCase
             self::$server->baseUrl() . '/stream-sse-json-done',
             requireDone: true,
             completionDetector: static function (SseEvent $event): bool {
-                $payload = $event->json();
+                $payload = TestValues::sseJsonObject($event);
                 return ($payload['done'] ?? false) === true;
             }
         ));
@@ -442,7 +445,7 @@ final class AsyncHttpClientIntegrationTest extends TestCase
             $stream->readChunk();
         } finally {
             $counter = await($client->get(self::$server->baseUrl() . '/stream-mid-counter'));
-            self::assertSame(1, $counter->json()['count'], 'Streaming must not retry after bytes are delivered.');
+            self::assertSame(1, TestValues::jsonObject($counter)['count'], 'Streaming must not retry after bytes are delivered.');
         }
     }
 }

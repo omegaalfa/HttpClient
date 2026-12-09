@@ -9,6 +9,7 @@ use Omegaalfa\Loop\IoTimeoutException;
 use Omegaalfa\Loop\Loop;
 use Omegaalfa\Loop\StreamClosedException;
 use Omegaalfa\Loop\StreamSelectException;
+use Throwable;
 use Omegaalfa\Loop\Task;
 use Omegaalfa\HttpClient\Http\Exceptions\ConnectionException;
 use Omegaalfa\HttpClient\Http\Exceptions\TimeoutException;
@@ -708,7 +709,7 @@ final class SocketTransport implements TransportInterface
             throw new ConnectionException('Incomplete HTTP response body');
         }
 
-        return [$status, $headers, $this->decodeContentBody($body, $headers)];
+        return [$status, $headers, $this->decodeContentBody($body, $headers, $options)];
     }
 
     /**
@@ -815,9 +816,13 @@ final class SocketTransport implements TransportInterface
             } else {
                 throw new ConnectionException('Socket wait requires a read or write direction');
             }
-        } catch (IoTimeoutException $exception) {
-            throw new TimeoutException($message, previous: $exception);
-        } catch (StreamClosedException|StreamSelectException $exception) {
+        } catch (Throwable $exception) {
+            if ($exception instanceof IoTimeoutException) {
+                throw new TimeoutException($message, previous: $exception);
+            }
+            if (!$exception instanceof StreamClosedException && !$exception instanceof StreamSelectException) {
+                throw $exception;
+            }
             if ($write && !$read) {
                 throw new ConnectionException('Connection failed: Socket readiness failed', previous: $exception);
             }
@@ -1021,7 +1026,7 @@ final class SocketTransport implements TransportInterface
      * sempre aplicada quando o servidor declara o encoding; withCompression()
      * controla apenas a negociação via Accept-Encoding.
      */
-    private function decodeContentBody(string $body, Headers $headers): string
+    private function decodeContentBody(string $body, Headers $headers, RequestOptions $options): string
     {
         $encoding = strtolower(trim((string)$headers->get('Content-Encoding', '')));
 
@@ -1033,13 +1038,37 @@ final class SocketTransport implements TransportInterface
             throw new ConnectionException('Unsupported Content-Encoding: ' . $encoding);
         }
 
-        if (!function_exists('gzdecode')) {
+        if (!function_exists('inflate_init') || !defined('ZLIB_ENCODING_GZIP')) {
             throw new ConnectionException('Cannot decode gzip response body: ext/zlib is unavailable');
         }
 
-        $decoded = @gzdecode($body);
-        if ($decoded === false) {
+        $decoder = inflate_init(ZLIB_ENCODING_GZIP);
+        if ($decoder === false) {
+            throw new ConnectionException('Cannot initialize gzip response decoder');
+        }
+
+        set_error_handler(static function (int $severity, string $message): never {
+            throw new \ErrorException($message, 0, $severity);
+        });
+
+        try {
+            $decoded = inflate_add($decoder, $body, ZLIB_FINISH);
+        } catch (\Throwable $exception) {
+            throw new ConnectionException('Failed to decode gzip response body', previous: $exception);
+        } finally {
+            restore_error_handler();
+        }
+
+        if ($decoded === false || inflate_get_status($decoder) !== ZLIB_STREAM_END) {
             throw new ConnectionException('Failed to decode gzip response body');
+        }
+
+        if (inflate_get_read_len($decoder) !== strlen($body)) {
+            throw new ConnectionException('Gzip response contains trailing data');
+        }
+
+        if (strlen($decoded) > $options->maxDecompressedBytes) {
+            throw new ConnectionException('Decompressed response body exceeds configured limit');
         }
 
         return $decoded;

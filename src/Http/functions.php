@@ -12,6 +12,9 @@ use Omegaalfa\Loop\Task;
 use Throwable;
 
 /**
+ * @phpstan-template T
+ * @phpstan-param Task<T> $task
+ * @phpstan-return T
  * @throws Throwable
  */
 function await(Task $task): mixed
@@ -23,9 +26,10 @@ function await(Task $task): mixed
     } catch (LogicException $diagnostic) {
         // The loop may report a failed task before Task::await() can rethrow
         // its original exception when driving from top-level code.
-        if ($task->getState() === Task::FAILED && $task->getError() !== null) {
+        $taskError = $task->getError();
+        if ($task->getState() === Task::FAILED && $taskError instanceof Throwable) {
             Loop::get()->taskObserved($task);
-            throw $task->getError();
+            throw $taskError;
         }
 
         throw $diagnostic;
@@ -61,7 +65,11 @@ function awaitAll(array $tasks): array
     }
 
     if ($errors !== []) {
-        throw reset($errors);
+        $firstError = array_values($errors)[0] ?? null;
+        if (!$firstError instanceof Throwable) {
+            throw new LogicException('awaitAll collected an invalid task error');
+        }
+        throw $firstError;
     }
 
     return $results;
@@ -71,7 +79,7 @@ function awaitAll(array $tasks): array
  * Return the first task to settle, preserving its key and value.
  * A rejected first task is rethrown, matching Task::await().
  *
- * @param array<string|int, Task> $tasks
+ * @param array<string|int, Task<mixed>> $tasks
  * @return array{key: string|int, value: mixed}
  */
 function awaitAny(array $tasks): array
@@ -120,7 +128,7 @@ function awaitAny(array $tasks): array
     return ['key' => $winner['key'], 'value' => $winner['value'] ?? null];
 }
 
-/** @param array<string|int, Task> $tasks
+/** @param array<string|int, Task<mixed>> $tasks
  * @throws Throwable
  */
 function race(array $tasks): mixed
@@ -129,7 +137,7 @@ function race(array $tasks): mixed
 }
 
 /**
- * @param array<string|int, Task> $tasks
+ * @param array<string|int, Task<mixed>> $tasks
  * @return array<array-key, array{state: 'fulfilled', value: mixed}|array{state: 'rejected', reason: Throwable}>
  */
 function awaitSettled(array $tasks): array

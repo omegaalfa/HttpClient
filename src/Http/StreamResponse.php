@@ -20,15 +20,25 @@ final class StreamResponse
 
     private bool $completed = false;
 
+    private bool $inputComplete = false;
+
     private bool $chunked = false;
 
     private ?int $contentLength = null;
 
     private int $bytesRead = 0;
 
+    private int $wireBytesRead = 0;
+
+    private int $decompressedBytes = 0;
+
     private string $decodedBuffer = '';
 
     private ChunkedDecoder $chunkedDecoder;
+
+    private ?\InflateContext $contentDecoder = null;
+
+    private bool $contentDecoderFinished = false;
 
     private int $totalDeadlineNs;
 
@@ -55,11 +65,20 @@ final class StreamResponse
         $this->chunked = $chunked;
         $this->contentLength = $contentLength;
         $this->chunkedDecoder = new ChunkedDecoder();
+        $this->contentDecoder = $this->createContentDecoder();
 
         if ($this->chunked) {
             $this->chunkedDecoder->push($initialBody);
         } else {
-            $this->decodedBuffer = $initialBody;
+            $this->wireBytesRead = strlen($initialBody);
+            if ($this->contentLength !== null && $this->wireBytesRead > $this->contentLength) {
+                throw new ConnectionException('Streamed response body exceeds Content-Length');
+            }
+
+            $this->appendEncodedBody(
+                $initialBody,
+                $this->contentLength !== null && $this->wireBytesRead === $this->contentLength
+            );
         }
 
         $this->totalDeadlineNs = $totalDeadlineNs
@@ -109,7 +128,9 @@ final class StreamResponse
                         return $chunk;
                     }
 
-                    if ($this->completed) {
+                    if ($this->inputComplete) {
+                        $this->completed = true;
+                        $this->close();
                         return null;
                     }
 
@@ -122,15 +143,12 @@ final class StreamResponse
                     $this->decodedBuffer = substr($this->decodedBuffer, strlen($chunk));
                     $this->bytesRead += strlen($chunk);
 
-                    if ($this->contentLength !== null && $this->bytesRead >= $this->contentLength) {
-                        $this->completed = true;
-                        $this->close();
-                    }
-
                     return $chunk;
                 }
 
-                if ($this->completed) {
+                if ($this->inputComplete) {
+                    $this->completed = true;
+                    $this->close();
                     return null;
                 }
 
@@ -188,10 +206,9 @@ final class StreamResponse
     private function pumpPlainBuffer(int $length): void
     {
         if ($this->contentLength !== null) {
-            $remaining = $this->contentLength - $this->bytesRead;
+            $remaining = $this->contentLength - $this->wireBytesRead;
             if ($remaining <= 0) {
-                $this->completed = true;
-                $this->close();
+                $this->completeInput();
                 return;
             }
 
@@ -209,32 +226,30 @@ final class StreamResponse
 
         if ($chunk === '') {
             if (feof($this->socket)) {
-                if ($this->contentLength !== null && $this->bytesRead < $this->contentLength) {
+                if ($this->contentLength !== null && $this->wireBytesRead < $this->contentLength) {
                     throw new ConnectionException('Incomplete streamed response body');
                 }
 
-                $this->completed = true;
-                $this->close();
+                $this->completeInput();
                 return;
             }
 
             return;
         }
 
-        $this->decodedBuffer .= $chunk;
+        $this->wireBytesRead += strlen($chunk);
+        $this->appendEncodedBody(
+            $chunk,
+            $this->contentLength !== null && $this->wireBytesRead === $this->contentLength
+        );
     }
 
     private function pumpChunkedBuffer(): void
     {
         $decoded = $this->chunkedDecoder->takeDecoded();
-        if ($decoded !== '') {
-            $this->decodedBuffer .= $decoded;
-            return;
-        }
-
-        if ($this->chunkedDecoder->isCompleted()) {
-            $this->completed = true;
-            $this->close();
+        if ($decoded !== '' || $this->chunkedDecoder->isCompleted()) {
+            $this->wireBytesRead += strlen($decoded);
+            $this->appendEncodedBody($decoded, $this->chunkedDecoder->isCompleted());
             return;
         }
 
@@ -248,12 +263,119 @@ final class StreamResponse
         if ($chunk === '') {
             if (feof($this->socket)) {
                 $this->chunkedDecoder->finish();
+                $this->completeInput();
             }
 
             return;
         }
 
         $this->chunkedDecoder->push($chunk);
+    }
+
+    private function createContentDecoder(): ?\InflateContext
+    {
+        $encoding = strtolower(trim((string) ($this->headers->get('Content-Encoding') ?? '')));
+        if ($encoding === '' || $this->contentLength === 0) {
+            return null;
+        }
+
+        if (!in_array($encoding, ['gzip', 'x-gzip'], true)) {
+            throw new ConnectionException('Unsupported Content-Encoding: ' . $encoding);
+        }
+
+        if (!function_exists('inflate_init') || !defined('ZLIB_ENCODING_GZIP')) {
+            throw new ConnectionException('Cannot decode gzip response body: ext/zlib is unavailable');
+        }
+
+        $decoder = inflate_init(ZLIB_ENCODING_GZIP);
+        if ($decoder === false) {
+            throw new ConnectionException('Cannot initialize gzip response decoder');
+        }
+
+        return $decoder;
+    }
+
+    private function appendEncodedBody(string $encoded, bool $final): void
+    {
+        $decoder = $this->contentDecoder;
+        if ($decoder === null) {
+            $this->decodedBuffer .= $encoded;
+            if ($final) {
+                $this->completeInput();
+            }
+
+            return;
+        }
+
+        if ($encoded !== '') {
+            $decoded = $this->inflate($decoder, $encoded, $final ? ZLIB_FINISH : ZLIB_NO_FLUSH);
+
+            $decodedLength = strlen($decoded);
+            if ($decodedLength > $this->options->maxDecompressedBytes - $this->decompressedBytes) {
+                throw new ConnectionException('Decompressed response body exceeds configured limit');
+            }
+
+            $this->decompressedBytes += $decodedLength;
+
+            $this->decodedBuffer .= $decoded;
+        }
+
+        if ($final) {
+            $status = inflate_get_status($this->contentDecoder);
+            if ($status !== ZLIB_STREAM_END) {
+                throw new ConnectionException('Incomplete gzip response body');
+            }
+
+            if (inflate_get_read_len($this->contentDecoder) !== $this->wireBytesRead) {
+                throw new ConnectionException('Gzip response contains trailing data');
+            }
+
+            $this->contentDecoderFinished = true;
+            $this->completeInput();
+        }
+    }
+
+    private function inflate(\InflateContext $decoder, string $encoded, int $flush): string
+    {
+        set_error_handler(static function (int $severity, string $message): never {
+            throw new \ErrorException($message, 0, $severity);
+        });
+
+        try {
+            $decoded = inflate_add($decoder, $encoded, $flush);
+        } catch (\Throwable $exception) {
+            throw new ConnectionException('Failed to decode gzip response body', previous: $exception);
+        } finally {
+            restore_error_handler();
+        }
+
+        if ($decoded === false) {
+            throw new ConnectionException('Failed to decode gzip response body');
+        }
+
+        return $decoded;
+    }
+
+    private function completeInput(): void
+    {
+        if ($this->inputComplete) {
+            return;
+        }
+
+        if ($this->contentDecoder !== null && !$this->contentDecoderFinished) {
+            $status = inflate_get_status($this->contentDecoder);
+            if ($status !== ZLIB_STREAM_END) {
+                throw new ConnectionException('Incomplete gzip response body');
+            }
+
+            if (inflate_get_read_len($this->contentDecoder) !== $this->wireBytesRead) {
+                throw new ConnectionException('Gzip response contains trailing data');
+            }
+
+            $this->contentDecoderFinished = true;
+        }
+
+        $this->inputComplete = true;
     }
 
     private function waitForReadable(): void

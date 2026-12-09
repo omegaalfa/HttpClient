@@ -6,7 +6,10 @@ declare(strict_types=1);
 // (ex.: threads do Infection) não interferem entre si.
 $counterPrefix = sys_get_temp_dir() . '/httpclient-' . getmypid() . '-';
 
-$uri = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$requestUri = $_SERVER['REQUEST_URI'] ?? '/';
+$requestUri = is_string($requestUri) ? $requestUri : '/';
+$uri = parse_url($requestUri, PHP_URL_PATH);
+$uri = is_string($uri) && $uri !== '' ? $uri : '/';
 
 if ($uri === '/json') {
     header('Content-Type: application/json');
@@ -70,9 +73,12 @@ if ($uri === '/redirect-echo') {
 
 if ($uri === '/redirect-cross-host') {
     $host = $_SERVER['HTTP_HOST'] ?? '';
+    $host = is_string($host) ? $host : '';
+    $serverPort = $_SERVER['SERVER_PORT'] ?? 0;
+    $serverPort = is_int($serverPort) || is_string($serverPort) ? $serverPort : 0;
     $port = str_contains($host, ':')
-        ? (int) substr($host, (int) strrpos($host, ':') + 1)
-        : (int) ($_SERVER['SERVER_PORT'] ?? 0);
+        ? (int) substr($host, strrpos($host, ':') + 1)
+        : (int) $serverPort;
     header('Location: http://127.0.0.2:' . $port . '/echo-headers', true, 302);
     return;
 }

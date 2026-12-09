@@ -18,8 +18,8 @@ final class ConcurrentExecutor
     }
 
     /**
-     * @param array<string|int, Task> $futures
-     * @return Task
+     * @param array<string|int, Task<mixed>> $futures
+     * @return Task<array<string|int, mixed>>
      */
     public function all(array $futures): Task
     {
@@ -35,8 +35,8 @@ final class ConcurrentExecutor
     }
 
     /**
-     * @param array<string|int, Task> $futures
-     * @return Task
+     * @param array<string|int, Task<mixed>> $futures
+     * @return Task<array{key: string|int, value: mixed}>
      */
     public function any(array $futures): Task
     {
@@ -44,8 +44,8 @@ final class ConcurrentExecutor
     }
 
     /**
-     * @param array<string|int, Task> $futures
-     * @return Task
+     * @param array<string|int, Task<mixed>> $futures
+     * @return Task<mixed>
      */
     public function race(array $futures): Task
     {
@@ -53,8 +53,8 @@ final class ConcurrentExecutor
     }
 
     /**
-     * @param array<string|int, Task> $futures
-     * @return Task
+     * @param array<string|int, Task<mixed>> $futures
+     * @return Task<array<array-key, array{state: 'fulfilled', value: mixed}|array{state: 'rejected', reason: \Throwable}>>
      */
     public function settled(array $futures): Task
     {
@@ -63,7 +63,7 @@ final class ConcurrentExecutor
 
     /**
      * @param array<string|int, callable> $tasks
-     * @return Task
+     * @return Task<array<string|int, mixed>>
      */
     public function named(array $tasks): Task
     {

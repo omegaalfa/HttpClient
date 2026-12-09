@@ -61,6 +61,36 @@ final class CookieJarTest extends TestCase
         self::assertSame('fresh=y', $jar->headerFor('example.com', '/', false));
     }
 
+    public function testStoreFromHeadersAppliesAttributesAndRejectsUnsafeDomains(): void
+    {
+        $headers = new Headers();
+        $headers->add('Set-Cookie', [
+            'secure=1; Path=/secure; Secure; HttpOnly; Max-Age=3600',
+            'expired=1; Max-Age=-1',
+            'bad=1; Domain=other.example',
+            'ip=1; Domain=127.0.0.1',
+        ]);
+
+        $jar = new CookieJar();
+        self::assertSame(['secure' => '1', 'expired' => '1', 'bad' => '1', 'ip' => '1'], $jar->storeFromHeaders($headers, 'api.example.com'));
+        self::assertSame('secure=1', $jar->headerFor('api.example.com', '/secure', true));
+        self::assertNull($jar->headerFor('api.example.com', '/secure', false));
+        self::assertNull($jar->headerFor('api.example.com', '/other', true));
+    }
+
+    public function testDefaultDomainIsBoundToFirstRequestHostAndPathsAreBoundaries(): void
+    {
+        $jar = new CookieJar();
+        $jar->set('host-only', '1');
+
+        self::assertSame('host-only=1', $jar->headerFor('api.example.com', '/api'));
+        self::assertNull($jar->headerFor('other.example.com', '/api'));
+
+        $jar->set('nested', '2', 'example.com', '/api');
+        self::assertSame('host-only=1; nested=2', $jar->headerFor('api.example.com', '/api/v1'));
+        self::assertSame('host-only=1', $jar->headerFor('api.example.com', '/apix'));
+    }
+
     public function testStoreFromHeadersUsesHostWhenDomainMissing(): void
     {
         $headers = new Headers();
@@ -177,5 +207,38 @@ final class CookieJarTest extends TestCase
         $jar->storeFromHeaders($headers, 'service.local');
 
         self::assertNull($jar->headerFor('service.local', '/', false));
+    }
+
+    public function testInvalidMaxAgeIsIgnored(): void
+    {
+        $headers = new Headers(['Set-Cookie' => [
+            'empty=1; Max-Age=',
+            'sign=2; Max-Age=-',
+            'text=3; Max-Age=abc',
+        ]]);
+
+        $jar = new CookieJar();
+        $jar->storeFromHeaders($headers, 'service.local');
+
+        self::assertSame('empty=1; sign=2; text=3', $jar->headerFor('service.local', '/', false));
+    }
+
+    public function testExplicitHostOnlyCookieIsNotSentToASubdomain(): void
+    {
+        $jar = new CookieJar();
+        $jar->set('host-only', '1', 'example.com', '/', null, false, false, true);
+
+        self::assertNull($jar->headerFor('api.example.com', '/', false));
+    }
+
+    public function testIpDomainIsRejectedWhenItMatchesTheOrigin(): void
+    {
+        $jar = new CookieJar();
+        $jar->storeFromHeaders(
+            new Headers(['Set-Cookie' => 'ip=blocked; Domain=127.0.0.1; Path=/']),
+            '127.0.0.1'
+        );
+
+        self::assertNull($jar->headerFor('127.0.0.1', '/', false));
     }
 }

@@ -38,6 +38,7 @@ final class AsyncHttpClient
     /**
      * @param array<string, mixed> $query
      * @param array<string, string|list<string>> $headers
+     * @return Task<Response>
      */
     public function get(string $url, array $query = [], array $headers = []): Task
     {
@@ -47,6 +48,7 @@ final class AsyncHttpClient
     /**
      * @param array<string, mixed> $query
      * @param array<string, string|list<string>> $headers
+     * @return Task<Response>
      */
     public function head(string $url, array $query = [], array $headers = []): Task
     {
@@ -56,6 +58,7 @@ final class AsyncHttpClient
     /**
      * @param array<string, string|list<string>> $headers
      * @param array<string, string> $files
+     * @return Task<Response>
      */
     public function post(string $url, mixed $body = null, array $headers = [], array $files = [], ?MultipartBuilder $multipart = null): Task
     {
@@ -65,6 +68,7 @@ final class AsyncHttpClient
     /**
      * @param array<string, string|list<string>> $headers
      * @param array<string, string> $files
+     * @return Task<Response>
      */
     public function put(string $url, mixed $body = null, array $headers = [], array $files = [], ?MultipartBuilder $multipart = null): Task
     {
@@ -74,6 +78,7 @@ final class AsyncHttpClient
     /**
      * @param array<string, string|list<string>> $headers
      * @param array<string, string> $files
+     * @return Task<Response>
      */
     public function patch(string $url, mixed $body = null, array $headers = [], array $files = [], ?MultipartBuilder $multipart = null): Task
     {
@@ -83,6 +88,7 @@ final class AsyncHttpClient
     /**
      * @param array<string, mixed> $query
      * @param array<string, string|list<string>> $headers
+     * @return Task<Response>
      */
     public function delete(string $url, array $query = [], array $headers = []): Task
     {
@@ -93,6 +99,7 @@ final class AsyncHttpClient
      * @param array<string, mixed> $query
      * @param array<string, string|list<string>> $headers
      * @param array<string, string> $files
+     * @return Task<Response>
      */
     public function request(
         string            $method,
@@ -122,6 +129,7 @@ final class AsyncHttpClient
     /**
      * @param array<string, mixed> $query
      * @param array<string, string|list<string>> $headers
+     * @return Task<StreamResponse>
      */
     public function streamGet(string $url, array $query = [], array $headers = []): Task
     {
@@ -131,6 +139,7 @@ final class AsyncHttpClient
     /**
      * @param array<string, string|list<string>> $headers
      * @param array<string, string> $files
+     * @return Task<StreamResponse>
      */
     public function streamPost(string $url, mixed $body = null, array $headers = [], array $files = [], ?MultipartBuilder $multipart = null): Task
     {
@@ -140,6 +149,7 @@ final class AsyncHttpClient
     /**
      * @param array<string, string|list<string>> $headers
      * @param array<string, string> $files
+     * @return Task<StreamResponse>
      */
     public function streamPut(string $url, mixed $body = null, array $headers = [], array $files = [], ?MultipartBuilder $multipart = null): Task
     {
@@ -149,6 +159,7 @@ final class AsyncHttpClient
     /**
      * @param array<string, string|list<string>> $headers
      * @param array<string, string> $files
+     * @return Task<StreamResponse>
      */
     public function streamPatch(string $url, mixed $body = null, array $headers = [], array $files = [], ?MultipartBuilder $multipart = null): Task
     {
@@ -158,6 +169,7 @@ final class AsyncHttpClient
     /**
      * @param array<string, mixed> $query
      * @param array<string, string|list<string>> $headers
+     * @return Task<StreamResponse>
      */
     public function streamDelete(string $url, array $query = [], array $headers = []): Task
     {
@@ -168,6 +180,7 @@ final class AsyncHttpClient
      * @param array<string, mixed> $query
      * @param array<string, string|list<string>> $headers
      * @param array<string, string> $files
+     * @return Task<StreamResponse>
      */
     public function streamRequest(
         string            $method,
@@ -195,6 +208,7 @@ final class AsyncHttpClient
     /**
      * @param array<string, mixed> $query
      * @param array<string, string|list<string>> $headers
+     * @return Task<SseStream>
      */
     public function streamSseGet(
         string    $url,
@@ -213,7 +227,10 @@ final class AsyncHttpClient
         );
     }
 
-    /** @param array<string, string|list<string>> $headers */
+    /**
+     * @param array<string, string|list<string>> $headers
+     * @return Task<SseStream>
+     */
     public function streamSsePost(
         string    $url,
         mixed     $body = null,
@@ -235,6 +252,7 @@ final class AsyncHttpClient
      * @param array<string, mixed> $query
      * @param array<string, string|list<string>> $headers
      * @param array<string, string> $files
+     * @return Task<SseStream>
      */
     public function streamSseRequest(
         string            $method,
@@ -261,31 +279,46 @@ final class AsyncHttpClient
         return new Task(fn () => $this->sendSseStreamWithRetries($request, $requireDone, $completionDetector));
     }
 
-    /** @param array<array-key, callable(): mixed> $tasks */
+    /**
+     * @param array<array-key, callable(): mixed> $tasks
+     * @return Task<array<array-key, mixed>>
+     */
     public function concurrent(array $tasks): Task
     {
         return $this->concurrentExecutor->named($tasks);
     }
 
-    /** @param array<array-key, Task> $futures */
+    /**
+     * @param array<array-key, Task<mixed>> $futures
+     * @return Task<array<array-key, mixed>>
+     */
     public function parallel(array $futures): Task
     {
         return $this->concurrentExecutor->all($futures);
     }
 
-    /** @param array<array-key, Task> $futures */
+    /**
+     * @param array<array-key, Task<mixed>> $futures
+     * @return Task<array{key: string|int, value: mixed}>
+     */
     public function awaitAny(array $futures): Task
     {
         return $this->concurrentExecutor->any($futures);
     }
 
-    /** @param array<array-key, Task> $futures */
+    /**
+     * @param array<array-key, Task<mixed>> $futures
+     * @return Task<mixed>
+     */
     public function race(array $futures): Task
     {
         return $this->concurrentExecutor->race($futures);
     }
 
-    /** @param array<array-key, Task> $futures */
+    /**
+     * @param array<array-key, Task<mixed>> $futures
+     * @return Task<array<array-key, array{state: 'fulfilled', value: mixed}|array{state: 'rejected', reason: \Throwable}>>
+     */
     public function settled(array $futures): Task
     {
         return $this->concurrentExecutor->settled($futures);
@@ -487,15 +520,27 @@ final class AsyncHttpClient
     {
         $authority = '';
         if (isset($parts['user'])) {
+            if (!is_string($parts['user'])) {
+                throw new \InvalidArgumentException('URI userinfo must be a string');
+            }
             $authority .= $parts['user'];
             if (isset($parts['pass'])) {
+                if (!is_string($parts['pass'])) {
+                    throw new \InvalidArgumentException('URI password must be a string');
+                }
                 $authority .= ':' . $parts['pass'];
             }
             $authority .= '@';
         }
 
-        $authority .= (string)$parts['host'];
+        if (!isset($parts['host']) || !is_string($parts['host'])) {
+            throw new \InvalidArgumentException('URI host must be a string');
+        }
+        $authority .= $parts['host'];
         if (isset($parts['port'])) {
+            if (!is_int($parts['port']) && !is_string($parts['port'])) {
+                throw new \InvalidArgumentException('URI port must be an integer or string');
+            }
             $authority .= ':' . $parts['port'];
         }
 
@@ -592,11 +637,11 @@ final class AsyncHttpClient
 
                 return $response;
             } catch (HttpException|TimeoutException|ConnectionException $exception) {
-                if ($attempt > $maxAttempts || !$this->shouldRetry($request, $exception)) {
-                    throw $exception;
+                if ($attempt !== $maxAttempts + 1 && $this->shouldRetry($request, $exception)) {
+                    $this->sleepRetryDelay($request, $attempt, $options);
+                    continue;
                 }
-
-                $this->sleepRetryDelay($request, $attempt, $options);
+                throw $exception;
             }
         } while (true);
     }
@@ -675,11 +720,11 @@ final class AsyncHttpClient
 
                 return $response;
             } catch (HttpException $exception) {
-                if ($attempt > $maxAttempts || !$this->shouldRetry($request, $exception)) {
-                    throw $exception;
+                if ($attempt !== $maxAttempts + 1 && $this->shouldRetry($request, $exception)) {
+                    $this->sleepRetryDelay($request, $attempt, $options);
+                    continue;
                 }
-
-                $this->sleepRetryDelay($request, $attempt, $options);
+                throw $exception;
             }
         } while (true);
     }

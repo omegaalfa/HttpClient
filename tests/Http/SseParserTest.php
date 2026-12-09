@@ -63,6 +63,33 @@ final class SseParserTest extends TestCase
         (new SseParser())->push(str_repeat('x', 65_537));
     }
 
+    public function testParsesEventMetadataAndRetainsPreviousValuesForInvalidMetadata(): void
+    {
+        $parser = new SseParser();
+        $events = $parser->push("event: update\nid: cursor\nretry: 1500\ndata: payload\n\n");
+        self::assertSame('update', $events[0]->event());
+        self::assertSame('cursor', $events[0]->id());
+        self::assertSame(1500, $events[0]->retry());
+
+        $events = $parser->push("id: bad\0id\nretry: nope\ndata: next\n\n");
+        self::assertSame('cursor', $events[0]->id());
+        self::assertSame(1500, $events[0]->retry());
+    }
+
+    public function testUnknownSseFieldsAreIgnored(): void
+    {
+        $parser = new SseParser();
+        $events = $parser->push("unknown: value\ndata: payload\n\n");
+
+        self::assertSame('payload', $events[0]->data());
+    }
+
+    public function testRejectsAnOversizedTerminatedLine(): void
+    {
+        $this->expectException(RuntimeException::class);
+        (new SseParser())->push(str_repeat('x', 65_537) . "\n");
+    }
+
     public function testJsonDecodingReportsContextOnFailure(): void
     {
         $event = new SseEvent('{"invalid":');

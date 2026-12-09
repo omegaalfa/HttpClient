@@ -175,4 +175,22 @@ final class HeadersTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         new Headers(['X-Control' => "bad\x01value"]);
     }
+
+    public function testHeaderValueArraysMustContainStrings(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new Headers())->set('X-Invalid', [123]);
+    }
+
+    public function testHeaderNamesMustNotBeEmpty(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        (new Headers())->set('', 'value');
+    }
+
+    public function testFromRawIgnoresEmptyLinesAfterStatus(): void
+    {
+        $headers = Headers::fromRaw("HTTP/1.1 204 No Content\r\n\r\nX-Test: yes");
+        self::assertSame('yes', $headers->get('X-Test'));
+    }
 }

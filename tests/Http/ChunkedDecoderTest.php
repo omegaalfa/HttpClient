@@ -10,6 +10,22 @@ use PHPUnit\Framework\TestCase;
 
 final class ChunkedDecoderTest extends TestCase
 {
+    public function testFinishRejectsAnIncompleteChunkedBody(): void
+    {
+        $decoder = new ChunkedDecoder();
+        $decoder->push("2\r\na");
+
+        $this->expectException(ConnectionException::class);
+        $decoder->finish();
+    }
+
+    public function testRejectsAChunkLengthOutsideTheIntegerRange(): void
+    {
+        $decoder = new ChunkedDecoder();
+
+        $this->expectException(ConnectionException::class);
+        $decoder->push(str_repeat('f', 32) . "\r\n");
+    }
     public function testDecodesMultiChunkPayload(): void
     {
         $decoder = new ChunkedDecoder();
@@ -76,5 +92,16 @@ final class ChunkedDecoderTest extends TestCase
         $this->expectExceptionMessage('Incomplete chunked response body');
 
         $decoder->finish();
+    }
+
+    public function testWaitsForFragmentedTrailerAndChunkData(): void
+    {
+        $decoder = new ChunkedDecoder();
+        $decoder->push("1\r\na\r\n0\r\nX-Trailer");
+        self::assertSame('a', $decoder->takeDecoded());
+        self::assertFalse($decoder->isCompleted());
+
+        $decoder->push(": value\r\n\r\n");
+        self::assertTrue($decoder->isCompleted());
     }
 }

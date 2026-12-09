@@ -73,7 +73,7 @@ final class Headers implements Countable, IteratorAggregate
     {
         $this->assertNoControlChars($name, 'Header name');
         $normalized = $this->normalize($name);
-        $values = array_map(static fn (mixed $item): string => (string) $item, (array) $value);
+        $values = self::normalizeValues($value);
         foreach ($values as $item) {
             $this->assertNoControlChars($item, 'Header value');
         }
@@ -91,7 +91,7 @@ final class Headers implements Countable, IteratorAggregate
     {
         $this->assertNoControlChars($name, 'Header name');
         $normalized = $this->normalize($name);
-        $values = array_map(static fn (mixed $item): string => (string) $item, (array) $value);
+        $values = self::normalizeValues($value);
         foreach ($values as $item) {
             $this->assertNoControlChars($item, 'Header value');
         }
@@ -113,6 +113,22 @@ final class Headers implements Countable, IteratorAggregate
     public function has(string $name): bool
     {
         return isset($this->items[$this->normalize($name)]);
+    }
+
+    /**
+     * @param string|array<array-key, mixed> $value
+     * @return list<string>
+     */
+    private static function normalizeValues(string|array $value): array
+    {
+        $values = [];
+        foreach ((array) $value as $item) {
+            if (!is_string($item)) {
+                throw new InvalidArgumentException('Header values must be strings');
+            }
+            $values[] = $item;
+        }
+        return $values;
     }
 
     public function get(string $name, ?string $default = null): ?string

@@ -1,18 +1,23 @@
+
 {
   "name": "omegaalfa/http-client",
-  "description": "A lightweight, high-performance asynchronous HTTP client for modern PHP applications powered by its own Fiber event loop.",
+  "description": "A lightweight, high-performance asynchronous HTTP client for modern PHP, powered by Fibers, non-blocking I/O and a cooperative event loop.",
   "type": "library",
   "license": "MIT",
   "keywords": [
-    "event-loop",
-    "fiber",
-    "asynchronous",
+    "http",
+    "http-client",
+    "https",
     "async",
+    "asynchronous",
+    "fiber",
+    "event-loop",
     "coroutine",
     "non-blocking",
     "io",
     "tcp",
-    "concurrent"
+    "concurrent",
+    "connection-pool"
   ],
   "authors": [
     {
@@ -21,53 +26,93 @@
     }
   ],
   "require": {
-    "php": ">=8.4",
-    "ext-sockets": "*",
+    "php": "^8.4",
+    "ext-intl": "*",
     "ext-openssl": "*",
-    "omegaalfa/async-loop": "^1.0",
-    "jeremykendall/php-domain-parser": "^6.4"
+    "ext-sockets": "*",
+    "jeremykendall/php-domain-parser": "^6.4",
+    "omegaalfa/async-loop": "^1.0"
+  },
+  "require-dev": {
+    "friendsofphp/php-cs-fixer": "^3.95",
+    "guzzlehttp/guzzle": "^7.15.1",
+    "infection/infection": "^0.35.8",
+    "phpstan/phpstan": "^2.1",
+    "phpunit/phpunit": "^11.5",
+    "roave/security-advisories": "dev-latest"
   },
   "autoload": {
-    "files": [
-      "src/Http/functions.php"
-    ],
     "psr-4": {
       "Omegaalfa\\HttpClient\\": "src/"
-    }
+    },
+    "files": [
+      "src/Http/functions.php"
+    ]
   },
   "autoload-dev": {
     "psr-4": {
       "Tests\\Omegaalfa\\HttpClient\\": "tests/"
     }
   },
+  "minimum-stability": "stable",
   "prefer-stable": true,
-  "require-dev": {
-    "guzzlehttp/guzzle": "^7.15.1",
-    "roave/security-advisories": "dev-latest",
-    "infection/infection": "^0.35.8",
-    "phpstan/phpstan": "^2.1",
-    "phpunit/phpunit": "^11.5",
-    "friendsofphp/php-cs-fixer": "^3.95"
-  },
   "scripts": {
     "test": "@php -d xdebug.mode=off vendor/bin/phpunit -c phpunit.xml.dist",
-    "test-coverage": "@php -d xdebug.mode=coverage vendor/bin/phpunit -c phpunit.xml.dist --coverage-html=coverage --coverage-text",
+    "test-coverage": [
+      "@putenv XDEBUG_MODE=coverage",
+      "@php vendor/bin/phpunit -c phpunit.xml.dist --coverage-html=coverage --coverage-clover=coverage/clover.xml --coverage-text"
+    ],
     "test-verbose": "@php -d xdebug.mode=off vendor/bin/phpunit -c phpunit.xml.dist --display-all-issues",
     "test-filter": "@php -d xdebug.mode=off vendor/bin/phpunit -c phpunit.xml.dist --filter",
     "test-stop-on-failure": "@php -d xdebug.mode=off vendor/bin/phpunit -c phpunit.xml.dist --stop-on-failure",
-    "quality:stan": "phpstan analyse --configuration=phpstan.neon",
-    "quality:cs": "@php tools/php-cs-fixer.php fix --dry-run --diff --allow-risky=yes --sequential --config=.php-cs-fixer.php",
-    "quality:fix": "@php tools/php-cs-fixer.php fix --allow-risky=yes --config=.php-cs-fixer.php",
-    "quality:mutation": "infection --configuration=infection.json5 --test-framework=phpunit --threads=1 --min-msi=60",
+    "quality:validate": "@composer validate --strict",
+    "quality:platform": "@composer check-platform-reqs",
+    "quality:audit": "@composer audit",
+    "quality:lint": "@php tools/lint.php",
+    "quality:stan": "@php -d xdebug.mode=off vendor/bin/phpstan analyse --configuration=phpstan.neon --level=max --no-progress",
+    "quality:cs": "@php -d xdebug.mode=off tools/php-cs-fixer.php fix --dry-run --diff --allow-risky=yes --sequential --config=.php-cs-fixer.php",
+    "quality:fix": "@php -d xdebug.mode=off tools/php-cs-fixer.php fix --allow-risky=yes --sequential --config=.php-cs-fixer.php",
+    "quality:mutation": [
+      "@putenv XDEBUG_MODE=coverage",
+      "@php vendor/bin/infection --configuration=infection.json5 --test-framework=phpunit --threads=max --min-msi=90 --min-covered-msi=90"
+    ],
     "quality": [
+      "@quality:validate",
+      "@quality:platform",
+      "@quality:audit",
+      "@quality:lint",
+      "@test",
       "@quality:stan",
       "@quality:cs"
+    ],
+    "quality:full": [
+      "@quality",
+      "@test-coverage",
+      "@quality:mutation"
     ]
+  },
+  "scripts-descriptions": {
+    "test": "Run the PHPUnit test suite.",
+    "test-coverage": "Generate HTML, Clover and text coverage reports.",
+    "test-verbose": "Run tests and display all reported issues.",
+    "test-filter": "Run tests matching a given filter.",
+    "test-stop-on-failure": "Stop the test suite on the first failure.",
+    "quality:validate": "Validate Composer metadata.",
+    "quality:platform": "Validate PHP and extension requirements.",
+    "quality:audit": "Audit dependencies for security advisories.",
+    "quality:stan": "Run PHPStan at maximum analysis level.",
+    "quality:cs": "Check coding standards without modifying files.",
+    "quality:fix": "Apply coding standard corrections.",
+    "quality:mutation": "Run mutation testing with strict quality thresholds.",
+    "quality": "Run the standard quality checks.",
+    "quality:full": "Run all quality checks, coverage and mutation testing."
   },
   "config": {
     "allow-plugins": {
       "infection/extension-installer": true
     },
+    "optimize-autoloader": true,
+    "sort-packages": true,
     "process-timeout": 0
   }
 }

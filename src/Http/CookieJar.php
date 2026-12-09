@@ -179,7 +179,7 @@ final class CookieJar
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<string, array<string, array<string, array{value: string, expires: ?int, secure: bool, httpOnly: bool, hostOnly: bool}>>>
      */
     public function all(): array
     {

@@ -28,6 +28,7 @@ final class RequestOptionsTest extends TestCase
         self::assertSame(30.0, $options->readTimeout);
         self::assertSame(30.0, $options->writeTimeout);
         self::assertSame(60.0, $options->totalTimeout);
+        self::assertSame(64 * 1024 * 1024, $options->maxDecompressedBytes);
         self::assertInstanceOf(Headers::class, $options->headers);
         self::assertInstanceOf(CookieJar::class, $options->cookieJar);
     }
@@ -163,5 +164,23 @@ final class RequestOptionsTest extends TestCase
         self::assertSame([], $base->sensitiveHeaders);
         self::assertTrue($changed->allowInsecureRedirects);
         self::assertSame(['x-api-key', 'x-internal-token'], $changed->sensitiveHeaders);
+    }
+
+    public function testDecompressedByteLimitIsImmutableAndValidated(): void
+    {
+        $base = new RequestOptions();
+        $changed = $base->withMaxDecompressedBytes(1024);
+
+        self::assertSame(64 * 1024 * 1024, $base->maxDecompressedBytes);
+        self::assertSame(1024, $changed->maxDecompressedBytes);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $base->withMaxDecompressedBytes(0);
+    }
+
+    public function testConstructorRejectsInvalidDecompressedByteLimit(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new RequestOptions(maxDecompressedBytes: 0);
     }
 }

@@ -3,11 +3,14 @@ parameters:
     # registrados em phpstan-baseline.neon (não alterar src/ enquanto não houver
     # autorização — novas mudanças devem entrar limpas ou atualizar o baseline
     # conscientemente).
-    level: 8
+    level: max
 
     paths:
         - src
         - tests
+
+    stubFiles:
+        - phpstan-stubs/Task.stub.php
 
     # Entradas de validação de API (ex.: awaitAny() valida instanceof Task em
     # arrays vindos do usuário) são intencionais em runtime.

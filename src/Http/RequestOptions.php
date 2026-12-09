@@ -33,12 +33,16 @@ final class RequestOptions
         /** @var list<string> */
         public array $sensitiveHeaders = [],
         /** Absolute monotonic deadline shared by retries and redirects. */
-        public ?int $totalDeadlineNs = null
+        public ?int $totalDeadlineNs = null,
+        public int $maxDecompressedBytes = 64 * 1024 * 1024
     ) {
         self::assertValidTimeout($connectTimeout, 'connectTimeout');
         self::assertValidTimeout($readTimeout, 'readTimeout');
         self::assertValidTimeout($writeTimeout, 'writeTimeout');
         self::assertValidTimeout($totalTimeout, 'totalTimeout');
+        if ($maxDecompressedBytes <= 0) {
+            throw new InvalidArgumentException('maxDecompressedBytes must be greater than zero');
+        }
         $this->headers = $headers ?? new Headers();
         $this->cookieJar = $cookieJar ?? new CookieJar();
     }
@@ -235,6 +239,17 @@ final class RequestOptions
     {
         $clone = clone $this;
         $clone->totalDeadlineNs = $deadlineNs;
+        return $clone;
+    }
+
+    public function withMaxDecompressedBytes(int $bytes): self
+    {
+        if ($bytes <= 0) {
+            throw new InvalidArgumentException('maxDecompressedBytes must be greater than zero');
+        }
+
+        $clone = clone $this;
+        $clone->maxDecompressedBytes = $bytes;
         return $clone;
     }
 

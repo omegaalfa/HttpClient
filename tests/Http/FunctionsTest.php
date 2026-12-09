@@ -25,6 +25,17 @@ final class FunctionsTest extends TestCase
         self::assertSame(42, await($task));
     }
 
+    public function testAwaitPropagatesAFailedTask(): void
+    {
+        $failure = new \RuntimeException('task failure');
+        $task = new Task(static function () use ($failure): never {
+            throw $failure;
+        });
+
+        $this->expectExceptionObject($failure);
+        await($task);
+    }
+
     public function testAwaitAllReturnsResolvedResultsKeepingKeys(): void
     {
         $f1 = new Task(static fn (): string => 'a');
@@ -148,6 +159,22 @@ final class FunctionsTest extends TestCase
 
         self::assertSame('fast', $result['key']);
         self::assertSame('fast', $result['value']);
+    }
+
+    public function testAwaitAnyValidatesInputsAndPropagatesWinnerFailure(): void
+    {
+        try {
+            awaitAny([]);
+            self::fail('awaitAny should reject an empty task set');
+        } catch (InvalidArgumentException $exception) {
+            self::assertSame('awaitAny expects at least one Task', $exception->getMessage());
+        }
+
+        $failure = new \RuntimeException('winner failed');
+        $this->expectExceptionObject($failure);
+        awaitAny(['failed' => new Task(static function () use ($failure): never {
+            throw $failure;
+        })]);
     }
 
     public function testAwaitAnyReturnsFirstSettledNotFirstInList(): void
