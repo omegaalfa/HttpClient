@@ -2,8 +2,6 @@
 /.github/ export-ignore
 /.gitignore export-ignore
 /.gitattributes export-ignore
-/AGENTS.md export-ignore
-/AGENTS.pt-BR.md export-ignore
 /docs/audit/ export-ignore
 /phpstan.neon export-ignore
 /phpunit.xml export-ignore

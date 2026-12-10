@@ -43,6 +43,8 @@ dist/
 
 # Relatórios internos de auditoria — preservados localmente, não versionados
 /docs/audit/
+/AGENTS.md
+/AGENTS.pt-BR.md
 
 # Arquivos específicos de WSL
 */lost+found/

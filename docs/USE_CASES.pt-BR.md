@@ -354,8 +354,8 @@ Para APIs que encerram com `data: [DONE]`, exija o marcador explicitamente:
 use Omegaalfa\HttpClient\Http\AsyncHttpClient;
 
 $events = await($api->streamSsePost(
-    'https://api.example.com/generate',
-    body: ['prompt' => 'Explique Fibers em uma frase.'],
+    'https://api.example.com/events',
+    body: ['topics' => ['orders']],
     requireDone: true,
     completionDetector: AsyncHttpClient::doneMarkerCompletionDetector(),
 ));

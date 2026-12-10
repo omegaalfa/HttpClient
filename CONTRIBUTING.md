@@ -15,8 +15,8 @@ under the ignored `docs/audit/` directory.
 
 Use PHP 8.4+ with `ext-intl`, `ext-openssl`, and `ext-sockets`. Gzip requires
 `ext-zlib`; coverage requires Xdebug or PCOV. Consult `composer.json` for all
-development platform requirements. Read [AGENTS.md](AGENTS.md) for architecture
-and engineering contracts.
+development platform requirements. The change and verification requirements
+below describe the contribution contracts.
 
 ```bash
 composer install

@@ -15,8 +15,8 @@ internos de auditoria permanecem locais no diretório ignorado `docs/audit/`.
 
 Use PHP 8.4+ com `ext-intl`, `ext-openssl` e `ext-sockets`. Gzip requer
 `ext-zlib`; cobertura requer Xdebug ou PCOV. Consulte todos os requisitos de
-plataforma de desenvolvimento em `composer.json`. Leia
-[AGENTS.pt-BR.md](AGENTS.pt-BR.md) para os contratos de arquitetura e engenharia.
+plataforma de desenvolvimento em `composer.json`. Os requisitos de alterações
+e verificação abaixo descrevem os contratos de contribuição.
 
 ```bash
 composer install
