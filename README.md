@@ -11,53 +11,61 @@
 </p>
 
 <p align="center">
-  Cliente HTTP assíncrono para PHP, baseado em Fibers, streams não bloqueantes e <code>omegaalfa/async-loop</code>.
+  Asynchronous HTTP client for PHP, built on Fibers, non-blocking streams and <code>omegaalfa/async-loop</code>.
 </p>
 
 <p align="center">
-  <a href="#instalação">Instalar</a> ·
-  <a href="#início-rápido">Começar</a> ·
-  <a href="docs/USE_CASES.md">Casos de uso</a> ·
-  <a href="#api-em-uma-visão">API</a> ·
-  <a href="#desenvolvimento">Desenvolvimento</a>
+  <a href="#installation">Install</a> ·
+  <a href="#quick-start">Get started</a> ·
+  <a href="docs/USE_CASES.md">Use cases</a> ·
+  <a href="#api-at-a-glance">API</a> ·
+  <a href="#testing-and-development">Development</a>
 </p>
 
-## O que é
+<p align="center">
+  <a href="README.md" lang="en">English</a> ·
+  <a href="README.pt-BR.md" lang="pt-BR">Português (Brasil)</a>
+</p>
 
-`omegaalfa/http-client` fornece uma API HTTP assíncrona e fluente para PHP 8.4+.
-Cada requisição retorna uma `Task`; a aplicação pode aguardar uma operação,
-combinar várias tarefas ou consumir a resposta enquanto os bytes chegam.
+English is the official language of this project. A complete
+[Brazilian Portuguese translation](README.pt-BR.md) is also available.
 
-O transporte padrão usa TCP/TLS não bloqueante sobre streams PHP. O agendamento
-cooperativo é fornecido por [`omegaalfa/async-loop`](https://github.com/omegaalfa/async-loop),
-uma dependência separada deste pacote.
+## Overview
 
-### Capacidades verificadas no código
+`omegaalfa/http-client` provides a fluent, asynchronous HTTP API for PHP 8.4+.
+Each request returns a `Task`; applications can await an operation,
+combine multiple tasks or consume the response as bytes arrive.
 
-- métodos HTTP `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` e `request()`;
-- query string, headers, JSON, `application/x-www-form-urlencoded` e multipart;
-- cookies com `CookieJar` e validação baseada em Public Suffix List;
-- autenticação Bearer e Basic, proxy HTTP e túnel HTTPS via CONNECT;
-- redirects relativos conforme RFC 3986, com remoção de credenciais entre origens;
-- retries configuráveis para métodos idempotentes, timeout e respostas 5xx;
-- pool opcional de conexões keep-alive por origem;
-- respostas materializadas, streaming incremental e Server-Sent Events;
-- transporte injetável e `MockTransport` para testes sem rede.
+The default transport uses non-blocking TCP/TLS over PHP streams. Cooperative
+scheduling is provided by [`omegaalfa/async-loop`](https://github.com/omegaalfa/async-loop),
+a separate dependency of this package.
 
-## Instalação
+### Capabilities verified in the source code
 
-Requisitos: PHP `>= 8.4`, `ext-intl`, `ext-sockets` e `ext-openssl`. O suporte
-a respostas gzip requer `ext-zlib`; quando a extensão não está disponível, uma
-resposta gzip falha explicitamente em vez de ser tratada como texto normal.
+- HTTP methods `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` and `request()`;
+- query strings, headers, JSON, `application/x-www-form-urlencoded` and multipart;
+- cookies with `CookieJar` and Public Suffix List validation;
+- Bearer and Basic authentication, HTTP proxies and HTTPS tunneling via CONNECT;
+- relative redirects following RFC 3986, with credentials removed across origins;
+- configurable retries for idempotent methods, timeouts and 5xx responses;
+- optional per-origin keep-alive connection pooling;
+- buffered responses, incremental streaming and Server-Sent Events;
+- injectable transport and `MockTransport` for tests without network access.
+
+## Installation
+
+Requirements: PHP `>= 8.4`, `ext-intl`, `ext-sockets` and `ext-openssl`. Support
+for gzip responses requires `ext-zlib`; when the extension is unavailable, a
+gzip response fails explicitly instead of being treated as plain text.
 
 ```bash
 composer require omegaalfa/http-client
 ```
 
-O Composer instala também `omegaalfa/async-loop` e
+Composer also installs `omegaalfa/async-loop` and
 `jeremykendall/php-domain-parser`.
 
-## Início rápido
+## Quick start
 
 ```php
 <?php
@@ -76,10 +84,10 @@ echo $response->status() . PHP_EOL;
 print_r($response->json());
 ```
 
-Respostas HTTP `4xx` e `5xx` continuam sendo respostas normais. Falhas de
-conexão, timeout, protocolo ou parsing lançam exceções do domínio.
+HTTP `4xx` and `5xx` responses remain normal responses. Connection,
+timeout, protocol or parsing failures throw domain exceptions.
 
-## Modelo de execução
+## Execution model
 
 ```mermaid
 flowchart LR
@@ -87,22 +95,22 @@ flowchart LR
     B --> C[SocketTransport]
     C --> D[TCP / TLS non-blocking]
     D --> E[Omegaalfa Loop]
-    E -->|Fiber suspende até I/O| C
+    E -->|Fiber suspends until I/O| C
     C --> F[Response]
     C --> G[StreamResponse / SseStream]
 ```
 
-O código PHP continua em um único processo e não executa CPU em paralelo. A
-concorrência é útil quando várias operações passam tempo aguardando rede ou
-timers. Fora de uma `Task`, `await()` conduz o loop até a operação terminar;
-dentro de uma `Task`, ele suspende apenas a Fiber atual.
+PHP code remains in a single process and does not run CPU work in parallel.
+Concurrency is useful when multiple operations spend time waiting for network
+I/O or timers. Outside a `Task`, `await()` drives the loop until the operation
+finishes; inside a `Task`, it suspends only the current Fiber.
 
-## Uso comum
+## Common usage
 
-### Configuração fluente
+### Fluent configuration
 
-Cada método `with*()` devolve um novo `AsyncHttpClient`; a configuração original
-permanece inalterada.
+Each `with*()` method returns a new `AsyncHttpClient`; the original configuration
+remains unchanged.
 
 ```php
 $client = (new AsyncHttpClient())
@@ -119,10 +127,10 @@ $client = (new AsyncHttpClient())
 $response = await($client->get('users', ['active' => true]));
 ```
 
-### JSON e formulário
+### JSON and forms
 
-Arrays de corpo são serializados como JSON por padrão. Para formulário URL
-encoded, defina o `Content-Type` explicitamente.
+Body arrays are serialized as JSON by default. For URL-encoded forms,
+set `Content-Type` explicitly.
 
 ```php
 $created = await($client->post('/users', [
@@ -149,9 +157,9 @@ $form = MultipartBuilder::make()
 $response = await($client->post('/documents', multipart: $form));
 ```
 
-## Concorrência
+## Concurrency
 
-Crie as Tasks antes de aguardá-las para que avancem de forma cooperativa.
+Create the Tasks before awaiting them so they can progress cooperatively.
 
 ```php
 use function Omegaalfa\HttpClient\Http\awaitAll;
@@ -165,11 +173,11 @@ $responses = awaitAll([
 echo $responses['profile']->status();
 ```
 
-`awaitAll()` preserva as chaves, aguarda as tarefas e propaga a primeira falha
-na ordem de entrada. `awaitSettled()` coleta estados sem interromper o grupo.
-`awaitAny()` devolve a chave e o valor do primeiro resultado assentado; `race()`
-devolve apenas o valor vencedor. Tarefas perdedoras não são canceladas
-automaticamente.
+`awaitAll()` preserves keys, waits for the tasks and propagates the first failure
+in input order. `awaitSettled()` collects outcomes without interrupting the group.
+`awaitAny()` returns the key and value of the first settled result; `race()`
+returns only the winning value. Losing tasks are not canceled
+automatically.
 
 ```php
 use function Omegaalfa\HttpClient\Http\{awaitAny, awaitSettled, race};
@@ -185,13 +193,13 @@ $results = awaitSettled([
 ]);
 ```
 
-O cliente também expõe `concurrent()`, `parallel()`, `awaitAny()`, `race()` e
-`settled()` como métodos que retornam uma `Task`.
+The client also exposes `concurrent()`, `parallel()`, `awaitAny()`, `race()` and
+`settled()` as methods that return a `Task`.
 
-## Streaming e SSE
+## Streaming and SSE
 
-Use streaming quando o corpo for grande ou quando o processamento puder começar
-antes do fim da resposta.
+Use streaming when the body is large or processing can begin
+before the response ends.
 
 ```php
 use function Omegaalfa\HttpClient\Http\await;
@@ -209,14 +217,14 @@ try {
 }
 ```
 
-`StreamResponse::readChunk()` devolve uma string ou `null` no fim. `consume()`
-materializa o restante do stream. Se a resposta for abandonada antes do fim,
-chame `close()` para liberar o socket. `Content-Encoding: gzip` é descomprimido
-incrementalmente também no streaming; payloads inválidos ou truncados geram
-`ConnectionException`. A saída descomprimida é limitada por padrão a 64 MiB e
-pode ser ajustada com `RequestOptions::withMaxDecompressedBytes()`.
+`StreamResponse::readChunk()` returns a string, or `null` at the end. `consume()`
+buffers the rest of the stream. If the response is abandoned before the end,
+call `close()` to release the socket. `Content-Encoding: gzip` is also decompressed
+incrementally when streaming; invalid or truncated payloads throw
+`ConnectionException`. Decompressed output is limited to 64 MiB by default and
+can be adjusted with `RequestOptions::withMaxDecompressedBytes()`.
 
-Para SSE:
+For SSE:
 
 ```php
 $events = await($client->streamSseGet('https://example.com/events'));
@@ -233,93 +241,93 @@ try {
 }
 ```
 
-`requireDone: true` exige que o detector configurado reconheça o fim do fluxo.
-Para marcadores como `data: [DONE]`, use
+`requireDone: true` requires the configured detector to recognize the end of the stream.
+For markers such as `data: [DONE]`, use
 `AsyncHttpClient::doneMarkerCompletionDetector()`.
 
-## API em uma visão
+## API at a glance
 
-### Métodos HTTP
+### HTTP methods
 
-| Grupo | Métodos |
+| Group | Methods |
 | --- | --- |
-| Resposta completa | `get`, `head`, `post`, `put`, `patch`, `delete`, `request` |
+| Full response | `get`, `head`, `post`, `put`, `patch`, `delete`, `request` |
 | Streaming | `streamGet`, `streamPost`, `streamPut`, `streamPatch`, `streamDelete`, `streamRequest` |
 | SSE | `streamSseGet`, `streamSsePost`, `streamSseRequest` |
-| Concorrência | `concurrent`, `parallel`, `awaitAny`, `race`, `settled` |
+| Concurrency | `concurrent`, `parallel`, `awaitAny`, `race`, `settled` |
 
-Todos os métodos HTTP retornam `Omegaalfa\Loop\Task`.
+All HTTP methods return `Omegaalfa\Loop\Task`.
 
-### Opções fluentes
+### Fluent options
 
-| Área | Métodos |
+| Area | Methods |
 | --- | --- |
-| URL e headers | `withBaseUrl`, `withHeader`, `withHeaders`, `withUserAgent` |
-| Cookies e auth | `withCookie`, `withCookies`, `withBearerToken`, `withBasicAuth` |
+| URL and headers | `withBaseUrl`, `withHeader`, `withHeaders`, `withUserAgent` |
+| Cookies and authentication | `withCookie`, `withCookies`, `withBearerToken`, `withBasicAuth` |
 | Payload | `withJson`, `withCompression` |
-| Rede | `withProxy`, `withVerifySSL`, `withKeepAlive` |
+| Network | `withProxy`, `withVerifySSL`, `withKeepAlive` |
 | Retry | `withRetries`, `withRetryDelay`, `withExponentialBackoff` |
 | Redirects | `withFollowRedirects`, `withAllowInsecureRedirects`, `withSensitiveHeaders` |
 | Timeout | `withTimeout`, `connectTimeout`, `readTimeout`, `writeTimeout`, `totalTimeout` |
 
-Padrões relevantes: retries desativados, TLS verificado, keep-alive e compressão
-desativados, até três redirects, timeout de conexão de 10 s, leitura de 30 s,
-escrita de 30 s e operação total de 60 s.
+Key defaults: retries disabled, TLS verified, keep-alive and compression
+disabled, up to three redirects, connection timeout of 10 s, read timeout of 30 s,
+write timeout of 30 s and total operation timeout of 60 s.
 
-### Resposta materializada
+### Buffered response
 
-`Response` oferece `status()`, `headers()`, `body()`, `text()`, `json()`,
-`successful()`, `failed()`, `redirected()`, `cookies()` e `save($path)`.
+`Response` provides `status()`, `headers()`, `body()`, `text()`, `json()`,
+`successful()`, `failed()`, `redirected()`, `cookies()` and `save($path)`.
 
-### Componentes de suporte
+### Supporting components
 
-- `Headers`: coleção case-insensitive com múltiplos valores;
-- `RequestOptions`: configuração imutável da requisição;
-- `MultipartBuilder`: campos e arquivos multipart;
-- `TransportInterface`: fronteira de transporte injetável;
-- `SocketTransport`: TCP/TLS, proxy, redirects e framing HTTP/1.1;
-- `ConnectionPool`: conexões ociosas reutilizáveis;
-- `Testing\MockTransport`: respostas enfileiradas e inspeção de requests;
-- `CookieJar`: armazenamento, seleção e validação de cookies;
-- `HttpException`, `ConnectionException` e `TimeoutException`: erros do domínio.
+- `Headers`: case-insensitive collection with multiple values;
+- `RequestOptions`: immutable request configuration;
+- `MultipartBuilder`: multipart fields and files;
+- `TransportInterface`: injectable transport boundary;
+- `SocketTransport`: TCP/TLS, proxies, redirects and HTTP/1.1 framing;
+- `ConnectionPool`: reusable idle connections;
+- `Testing\MockTransport`: queued responses and request inspection;
+- `CookieJar`: cookie storage, selection and validation;
+- `HttpException`, `ConnectionException` and `TimeoutException`: domain errors.
 
-## Segurança e limites conhecidos
+## Security and known limitations
 
-- TLS verifica certificado e hostname por padrão; mantenha essa opção ativa em produção.
-- Redirects entre origens removem `Authorization`, `Proxy-Authorization`, `Cookie` e headers sensíveis configurados.
-- Redirect HTTPS → HTTP é bloqueado por padrão.
-- Framing HTTP é validado estritamente; headers excedendo 64 KiB ou 100 linhas são rejeitados.
-- Linhas SSE têm limite de 64 KiB e eventos incompletos no EOF são descartados.
-- Retries automáticos cobrem falhas de conexão, timeout e 5xx somente em GET, HEAD, OPTIONS, PUT e DELETE.
-- A consulta DNS é síncrona e pode bloquear durante uma resolução lenta.
-- O cliente não implementa proteção anti-SSRF; valide URLs e redirects fornecidos por usuários na aplicação.
-- Não há suporte nativo a HTTP/2, HTTP/3 ou WebSocket.
-- A descompressão gzip incremental possui limite de saída configurável para
-  evitar crescimento ilimitado causado por payloads altamente comprimidos.
-- O snapshot da Public Suffix List em `resources/public_suffix_list.dat` precisa ser atualizado periodicamente.
+- TLS verifies certificates and hostnames by default; keep this option enabled in production.
+- Cross-origin redirects remove `Authorization`, `Proxy-Authorization`, `Cookie` and configured sensitive headers.
+- HTTPS → HTTP redirects are blocked by default.
+- HTTP framing is strictly validated; headers exceeding 64 KiB or 100 lines are rejected.
+- SSE lines are limited to 64 KiB and incomplete events at EOF are discarded.
+- Automatic retries cover connection failures, timeouts and 5xx responses only for GET, HEAD, OPTIONS, PUT and DELETE.
+- DNS queries are synchronous and may block during slow resolution.
+- The client does not implement SSRF protection; validate user-supplied URLs and redirects in the application.
+- There is no native support for HTTP/2, HTTP/3 or WebSocket.
+- Incremental gzip decompression has a configurable output limit to
+  prevent unbounded growth caused by highly compressed payloads.
+- The Public Suffix List snapshot in `resources/public_suffix_list.dat` needs periodic updates.
 
 ## Benchmarks
 
-Os números abaixo são registros históricos do [`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md),
-obtidos em servidor local, PHP 8.5.4, sem JIT. Não são uma promessa de desempenho
-em rede real e não devem ser comparados sem repetir a metodologia.
+The figures below are historical records from [`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md),
+obtained on a local server, PHP 8.5.4, without JIT. They are not a promise of
+real-world network performance and should not be compared without repeating the methodology.
 
-| Cenário | RPS | P95 |
+| Scenario | RPS | P95 |
 | --- | ---: | ---: |
-| Serial pequeno | 1.460,52 | 0,7690 ms |
-| Batch pequeno | 1.941,89 | 14,6116 ms/lote |
-| Latência de 10 ms | 91,71 | 11,0926 ms |
-| Payload de 100 KB | 1.222,69 | 0,9725 ms |
-| Endpoint lento de 150 ms | 6,61 | 151,4904 ms |
-| Batch com latência | 767,66 | 32,9323 ms/lote |
-| TLS direto local | 461,36 | 2,4054 ms |
+| Small serial requests | 1.460,52 | 0,7690 ms |
+| Small batch | 1.941,89 | 14,6116 ms/lote |
+| 10 ms latency | 91,71 | 11,0926 ms |
+| 100 KB payload | 1.222,69 | 0,9725 ms |
+| Slow 150 ms endpoint | 6,61 | 151,4904 ms |
+| Batch with latency | 767,66 | 32,9323 ms/lote |
+| Direct local TLS | 461,36 | 2,4054 ms |
 | TLS via CONNECT | 364,23 | 3,2265 ms |
 
-O relatório registra também uma regressão histórica no cenário “Batch com latência”
-após a separação do loop. Para conclusões atuais, repita o benchmark em condições
-controladas e compare medianas, P95/P99 e memória.
+The report also records a historical regression in the “Batch with latency” scenario
+after the loop was separated. For current conclusions, repeat the benchmark under
+controlled conditions and compare medians, P95/P99 and memory.
 
-## Testes e desenvolvimento
+## Testing and development
 
 ```bash
 composer install
@@ -328,7 +336,7 @@ composer quality
 composer quality:mutation
 ```
 
-Comandos úteis:
+Useful commands:
 
 ```bash
 composer test-coverage
@@ -337,10 +345,11 @@ composer test-filter -- NomeDoTeste
 composer test-stop-on-failure
 ```
 
-`composer quality:mutation` usa Infection e falha abaixo de MSI 60%; requer
-`pcov` ou `xdebug`. O CI executa os gates definidos em `.github/workflows/`.
+`composer quality:mutation` uses Infection and fails if either MSI or Covered MSI
+is below 90%; it requires `pcov` or `xdebug`. CI runs the gates defined in
+`.github/workflows/`.
 
-Para testar consumidores sem abrir rede, injete `Testing\MockTransport`:
+To test consumers without network access, inject `Testing\MockTransport`:
 
 ```php
 use Omegaalfa\HttpClient\Http\AsyncHttpClient;
@@ -357,11 +366,13 @@ $client = new AsyncHttpClient(transport: $transport);
 $response = await($client->get('https://api.example.test/status'));
 ```
 
-Consulte [`docs/USE_CASES.md`](docs/USE_CASES.md) para fluxos detalhados e
-[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md) para a metodologia completa.
+See [use cases](docs/USE_CASES.md) for detailed workflows and
+[`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md) for the full methodology.
+For vulnerability reporting, see the [security policy](SECURITY.md).
+For contribution guidelines, see [contributing](CONTRIBUTING.md).
 
-## Licença
+## License
 
-MIT. O arquivo de Public Suffix List distribuído em
-`resources/public_suffix_list.dat` possui licença Mozilla Public License 2.0;
-consulte o cabeçalho do arquivo para os termos aplicáveis.
+MIT. The Public Suffix List file distributed in
+`resources/public_suffix_list.dat` is licensed under Mozilla Public License 2.0;
+see the file header for the applicable terms.

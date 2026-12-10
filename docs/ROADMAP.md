@@ -1,5 +1,7 @@
 # Phase 1 roadmap
 
+[English](ROADMAP.md) | [Português (Brasil)](ROADMAP.pt-BR.md)
+
 Phase 1 changes only quality configuration, audit infrastructure and
 documentation. Production behavior is not corrected before approval.
 
@@ -67,7 +69,7 @@ as an application responsibility.
 
 ## P3 — performance
 
-Run the reproducible benchmark protocol from `docs/audit/PERFORMANCE_AUDIT.md`
+Run the reproducible benchmark protocol from [the benchmark report](../BENCHMARK_REPORT.md)
 and publish only measurements captured under equivalent conditions.
 
 ### P3 acceptance criteria

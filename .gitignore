@@ -39,6 +39,10 @@ dump-autoload.php
 build/
 dist/
 *.phar
+/.php-cs-fixer.cache
+
+# Relatórios internos de auditoria — preservados localmente, não versionados
+/docs/audit/
 
 # Arquivos específicos de WSL
 */lost+found/
@@ -53,7 +57,6 @@ coverage/
 /.psalm/
 
 # Arquivos de lock de outros gerenciadores (se houver)
-./composer.lock
 package-lock.json
 yarn.lock
 
@@ -64,3 +67,9 @@ docker-compose.override.yml
 # Outros temporários
 *.swp
 *~
+
+# Exemplos locais e scripts experimentais não referenciados pela distribuição
+/client.php
+/example.php
+/examples.php
+/benchmark-awaitall.php
