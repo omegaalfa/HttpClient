@@ -61,6 +61,15 @@ final class CookieJarTest extends TestCase
         self::assertSame('fresh=y', $jar->headerFor('example.com', '/', false));
     }
 
+    public function testHeaderForRemovesEmptyExpiredCookieBranches(): void
+    {
+        $jar = new CookieJar();
+        $jar->set('old', 'x', 'example.com', '/', time() - 10);
+
+        self::assertNull($jar->headerFor('example.com', '/', false));
+        self::assertSame([], $jar->all());
+    }
+
     public function testStoreFromHeadersAppliesAttributesAndRejectsUnsafeDomains(): void
     {
         $headers = new Headers();
@@ -171,6 +180,24 @@ final class CookieJarTest extends TestCase
 
         self::assertSame('session=ok', $jar->headerFor('tenant.github.io', '/', false));
         self::assertNull($jar->headerFor('other.github.io', '/', false));
+    }
+
+    public function testStoreFromHeadersUsesRequestDirectoryForDefaultPath(): void
+    {
+        $jar = new CookieJar();
+        $jar->storeFromHeaders(new Headers(['Set-Cookie' => 'session=ok']), 'example.com', '/account/login');
+
+        self::assertSame('session=ok', $jar->headerFor('example.com', '/account/profile'));
+        self::assertNull($jar->headerFor('example.com', '/other'));
+    }
+
+    public function testStoreFromHeadersNormalizesInvalidPathAndRemovesExpiredCookie(): void
+    {
+        $jar = new CookieJar();
+        $jar->storeFromHeaders(new Headers(['Set-Cookie' => 'old=x; Path=relative; Max-Age=0']), 'example.com', '/api/login');
+
+        self::assertNull($jar->headerFor('example.com', '/api/test'));
+        self::assertSame([], $jar->all());
     }
 
     public function testStoreFromHeadersAcceptsParentDomain(): void

@@ -64,13 +64,16 @@ final class StreamResponse
     ) {
         $this->chunked = $chunked;
         $this->contentLength = $contentLength;
-        $this->chunkedDecoder = new ChunkedDecoder();
+        $this->chunkedDecoder = new ChunkedDecoder($this->options->maxResponseBytes);
         $this->contentDecoder = $this->createContentDecoder();
 
         if ($this->chunked) {
             $this->chunkedDecoder->push($initialBody);
         } else {
             $this->wireBytesRead = strlen($initialBody);
+            if ($this->wireBytesRead > $this->options->maxResponseBytes) {
+                throw new ConnectionException('Response body exceeds configured limit');
+            }
             if ($this->contentLength !== null && $this->wireBytesRead > $this->contentLength) {
                 throw new ConnectionException('Streamed response body exceeds Content-Length');
             }
@@ -238,6 +241,9 @@ final class StreamResponse
         }
 
         $this->wireBytesRead += strlen($chunk);
+        if ($this->wireBytesRead > $this->options->maxResponseBytes) {
+            throw new ConnectionException('Response body exceeds configured limit');
+        }
         $this->appendEncodedBody(
             $chunk,
             $this->contentLength !== null && $this->wireBytesRead === $this->contentLength
@@ -308,14 +314,13 @@ final class StreamResponse
         }
 
         if ($encoded !== '') {
-            $decoded = $this->inflate($decoder, $encoded, $final ? ZLIB_FINISH : ZLIB_NO_FLUSH);
-
-            $decodedLength = strlen($decoded);
-            if ($decodedLength > $this->options->maxDecompressedBytes - $this->decompressedBytes) {
-                throw new ConnectionException('Decompressed response body exceeds configured limit');
-            }
-
-            $this->decompressedBytes += $decodedLength;
+            $decoded = GzipBoundedInflater::inflate(
+                $decoder,
+                $encoded,
+                $final ? ZLIB_FINISH : ZLIB_NO_FLUSH,
+                $this->options->maxDecompressedBytes,
+                $this->decompressedBytes
+            );
 
             $this->decodedBuffer .= $decoded;
         }
@@ -335,27 +340,6 @@ final class StreamResponse
         }
     }
 
-    private function inflate(\InflateContext $decoder, string $encoded, int $flush): string
-    {
-        set_error_handler(static function (int $severity, string $message): never {
-            throw new \ErrorException($message, 0, $severity);
-        });
-
-        try {
-            $decoded = inflate_add($decoder, $encoded, $flush);
-        } catch (\Throwable $exception) {
-            throw new ConnectionException('Failed to decode gzip response body', previous: $exception);
-        } finally {
-            restore_error_handler();
-        }
-
-        if ($decoded === false) {
-            throw new ConnectionException('Failed to decode gzip response body');
-        }
-
-        return $decoded;
-    }
-
     private function completeInput(): void
     {
         if ($this->inputComplete) {
@@ -364,6 +348,17 @@ final class StreamResponse
 
         if ($this->contentDecoder !== null && !$this->contentDecoderFinished) {
             $status = inflate_get_status($this->contentDecoder);
+            if ($status !== ZLIB_STREAM_END) {
+                $finalDecoded = GzipBoundedInflater::inflate(
+                    $this->contentDecoder,
+                    '',
+                    ZLIB_FINISH,
+                    $this->options->maxDecompressedBytes,
+                    $this->decompressedBytes
+                );
+                $this->decodedBuffer .= $finalDecoded;
+                $status = inflate_get_status($this->contentDecoder);
+            }
             if ($status !== ZLIB_STREAM_END) {
                 throw new ConnectionException('Incomplete gzip response body');
             }

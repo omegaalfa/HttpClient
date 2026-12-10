@@ -224,6 +224,19 @@ incrementally when streaming; invalid or truncated payloads throw
 `ConnectionException`. Decompressed output is limited to 64 MiB by default and
 can be adjusted with `RequestOptions::withMaxDecompressedBytes()`.
 
+Responses are also limited to 64 MiB of encoded body data by default. Use
+`RequestOptions::withMaxResponseBytes()` to select a per-request limit. Chunked
+responses reject size lines over 1 KiB, chunks over 16 MiB, trailer lines over
+8 KiB, or more than 100 trailers. These limits apply to buffered and streaming
+responses; invalid framing, truncation, CRC failures, concatenated gzip members,
+residual gzip data, and decompression limit violations close the connection and
+throw `ConnectionException`.
+
+Query parameters are placed before any URL fragment; fragments are never sent
+in the HTTP request-target. Request framing is owned by the client, so a
+caller-supplied `Transfer-Encoding` header is rejected to prevent ambiguous
+`Transfer-Encoding`/`Content-Length` requests.
+
 For SSE:
 
 ```php

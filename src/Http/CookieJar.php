@@ -49,7 +49,7 @@ final class CookieJar
     }
 
     /** @return array<string, string> */
-    public function storeFromHeaders(Headers $headers, string $host): array
+    public function storeFromHeaders(Headers $headers, string $host, string $requestPath = '/'): array
     {
         $responseCookies = [];
         foreach ($headers->values('Set-Cookie') as $line) {
@@ -72,6 +72,7 @@ final class CookieJar
             $secure = false;
             $httpOnly = false;
             $hasDomainAttribute = false;
+            $hasPathAttribute = false;
 
             foreach ($parts as $part) {
                 $part = trim($part);
@@ -85,6 +86,7 @@ final class CookieJar
                         $domain = strtolower(ltrim($attributeValue, '.'));
                     } elseif ($key === 'path') {
                         $path = $attributeValue;
+                        $hasPathAttribute = true;
                     } elseif ($key === 'expires') {
                         $timestamp = strtotime($attributeValue);
                         $expires = $timestamp === false ? null : $timestamp;
@@ -120,6 +122,14 @@ final class CookieJar
                 $expires = $maxAge <= 0
                     ? $now - 1
                     : ($maxAge > PHP_INT_MAX - $now ? PHP_INT_MAX : $now + $maxAge);
+            }
+
+            if (!$hasPathAttribute || $path === '' || !str_starts_with($path, '/')) {
+                $path = self::defaultPath($requestPath);
+            }
+            if ($expires !== null && $expires <= time()) {
+                unset($this->cookies[$domain][$path][$name]);
+                continue;
             }
 
             $this->set($name, $value, $domain, $path, $expires, $secure, $httpOnly, !$hasDomainAttribute);
@@ -162,7 +172,8 @@ final class CookieJar
                         continue;
                     }
 
-                    if ($cookie['expires'] !== null && $cookie['expires'] < $now) {
+                    if ($cookie['expires'] !== null && $cookie['expires'] <= $now) {
+                        unset($this->cookies[$domain][$cookiePath][$name]);
                         continue;
                     }
 
@@ -172,10 +183,28 @@ final class CookieJar
 
                     $values[] = $name . '=' . $cookie['value'];
                 }
+
+                if (($this->cookies[$domain][$cookiePath] ?? []) === []) {
+                    unset($this->cookies[$domain][$cookiePath]);
+                }
+            }
+
+            if (($this->cookies[$domain] ?? []) === []) {
+                unset($this->cookies[$domain]);
             }
         }
 
         return $values === [] ? null : implode('; ', $values);
+    }
+
+    private static function defaultPath(string $requestPath): string
+    {
+        $path = parse_url($requestPath, PHP_URL_PATH);
+        if (!is_string($path) || $path === '' || $path[0] !== '/') {
+            return '/';
+        }
+        $lastSlash = strrpos($path, '/');
+        return $lastSlash === false || $lastSlash === 0 ? '/' : substr($path, 0, $lastSlash);
     }
 
     /**

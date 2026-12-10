@@ -75,7 +75,7 @@ final class SocketTransport implements TransportInterface
             $connectionHeader = strtolower((string)($headers->get('Connection') ?? ''));
             $keepAlive = $options->keepAlive && $connectionHeader !== 'close';
 
-            $cookies = $options->cookieJar->storeFromHeaders($headers, $host);
+            $cookies = $options->cookieJar->storeFromHeaders($headers, $host, $path);
 
             if ($redirectsRemaining > 0 && $this->isRedirect($status) && $headers->has('Location')) {
                 $location = $this->resolveRedirectUrl($prepared['url'], (string)$headers->get('Location'));
@@ -142,7 +142,7 @@ final class SocketTransport implements TransportInterface
             $connectionHeader = strtolower((string)($headers->get('Connection') ?? ''));
             $keepAlive = $options->keepAlive && $connectionHeader !== 'close';
 
-            $cookies = $options->cookieJar->storeFromHeaders($headers, $host);
+            $cookies = $options->cookieJar->storeFromHeaders($headers, $host, $path);
 
             if ($redirectsRemaining > 0 && $this->isRedirect($status) && $headers->has('Location')) {
                 $location = $this->resolveRedirectUrl($prepared['url'], (string)$headers->get('Location'));
@@ -165,6 +165,12 @@ final class SocketTransport implements TransportInterface
     {
         $headers = Headers::from($request->headers);
         $url = $request->url;
+
+        if ($headers->has('Transfer-Encoding')) {
+            throw new ConnectionException('Transfer-Encoding is managed by the client and cannot be supplied by a request');
+        }
+
+        $url = explode('#', $url, 2)[0];
 
         if ($request->query !== []) {
             $queryString = http_build_query($request->query);
@@ -268,8 +274,7 @@ final class SocketTransport implements TransportInterface
         if (is_string($body) && $body !== '') {
             $headers->set('Content-Length', (string)strlen($body));
         } elseif (in_array(strtoupper($request->method), ['POST', 'PUT', 'PATCH'], true)
-            && !$headers->has('Content-Length')
-            && !$headers->has('Transfer-Encoding')) {
+            && !$headers->has('Content-Length')) {
             $headers->set('Content-Length', '0');
         }
 
@@ -653,7 +658,11 @@ final class SocketTransport implements TransportInterface
             return [$status, $headers, ''];
         }
 
-        $decoder = $chunked ? new ChunkedDecoder() : null;
+        if ($contentLength !== null && $contentLength > $options->maxResponseBytes) {
+            throw new ConnectionException('Response body exceeds configured limit');
+        }
+
+        $decoder = $chunked ? new ChunkedDecoder($options->maxResponseBytes) : null;
         if ($decoder !== null && $body !== '') {
             $decoder->push($body);
             $body = '';
@@ -699,6 +708,9 @@ final class SocketTransport implements TransportInterface
                 $decoder->push($chunk);
             } else {
                 $body .= $chunk;
+                if (strlen($body) > $options->maxResponseBytes) {
+                    throw new ConnectionException('Response body exceeds configured limit');
+                }
             }
         }
 
@@ -883,7 +895,7 @@ final class SocketTransport implements TransportInterface
 
         $headers = Headers::from($redirected->headers);
         $sensitiveHeaders = array_fill_keys(
-            array_merge(['authorization', 'proxy-authorization', 'cookie'], $options->sensitiveHeaders),
+            array_map('strtolower', array_merge(['authorization', 'proxy-authorization', 'cookie'], $options->sensitiveHeaders)),
             true
         );
         foreach ($headers->toArray() as $name => $_value) {
@@ -1047,28 +1059,21 @@ final class SocketTransport implements TransportInterface
             throw new ConnectionException('Cannot initialize gzip response decoder');
         }
 
-        set_error_handler(static function (int $severity, string $message): never {
-            throw new \ErrorException($message, 0, $severity);
-        });
+        $producedBytes = 0;
+        $decoded = GzipBoundedInflater::inflate(
+            $decoder,
+            $body,
+            ZLIB_FINISH,
+            $options->maxDecompressedBytes,
+            $producedBytes
+        );
 
-        try {
-            $decoded = inflate_add($decoder, $body, ZLIB_FINISH);
-        } catch (\Throwable $exception) {
-            throw new ConnectionException('Failed to decode gzip response body', previous: $exception);
-        } finally {
-            restore_error_handler();
-        }
-
-        if ($decoded === false || inflate_get_status($decoder) !== ZLIB_STREAM_END) {
+        if (inflate_get_status($decoder) !== ZLIB_STREAM_END) {
             throw new ConnectionException('Failed to decode gzip response body');
         }
 
         if (inflate_get_read_len($decoder) !== strlen($body)) {
             throw new ConnectionException('Gzip response contains trailing data');
-        }
-
-        if (strlen($decoded) > $options->maxDecompressedBytes) {
-            throw new ConnectionException('Decompressed response body exceeds configured limit');
         }
 
         return $decoded;

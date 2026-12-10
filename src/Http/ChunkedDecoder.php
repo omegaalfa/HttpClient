@@ -14,6 +14,25 @@ use Omegaalfa\HttpClient\Http\Exceptions\ConnectionException;
  */
 final class ChunkedDecoder
 {
+    private const int MAX_SIZE_LINE_BYTES = 1024;
+
+    private const int MAX_CHUNK_BYTES = 16 * 1024 * 1024;
+
+    private const int MAX_TRAILER_LINE_BYTES = 8192;
+
+    private const int MAX_TRAILERS = 100;
+
+    private int $decodedLength = 0;
+
+    private int $trailerCount = 0;
+
+    public function __construct(private readonly int $maxBodyBytes = PHP_INT_MAX)
+    {
+        if ($maxBodyBytes <= 0) {
+            throw new \InvalidArgumentException('Chunked body limit must be greater than zero');
+        }
+    }
+
     private string $rawBuffer = '';
 
     private string $decoded = '';
@@ -56,7 +75,14 @@ final class ChunkedDecoder
             if ($this->waitingForTerminator) {
                 $lineEnd = strpos($this->rawBuffer, "\r\n");
                 if ($lineEnd === false) {
+                    if (strlen($this->rawBuffer) > self::MAX_TRAILER_LINE_BYTES) {
+                        throw new ConnectionException('Chunked trailer line exceeds the configured size limit');
+                    }
                     return;
+                }
+
+                if ($lineEnd > self::MAX_TRAILER_LINE_BYTES) {
+                    throw new ConnectionException('Chunked trailer line exceeds the configured size limit');
                 }
 
                 // Trailer opcional; linha em branco encerra o corpo.
@@ -65,6 +91,8 @@ final class ChunkedDecoder
 
                 if ($line === '') {
                     $this->completed = true;
+                } elseif (++$this->trailerCount > self::MAX_TRAILERS) {
+                    throw new ConnectionException('Too many chunked response trailers');
                 }
 
                 continue;
@@ -73,7 +101,14 @@ final class ChunkedDecoder
             if ($this->pendingChunkLength === null) {
                 $lineEnd = strpos($this->rawBuffer, "\r\n");
                 if ($lineEnd === false) {
+                    if (strlen($this->rawBuffer) > self::MAX_SIZE_LINE_BYTES) {
+                        throw new ConnectionException('Chunked response size line exceeds the configured size limit');
+                    }
                     return;
+                }
+
+                if ($lineEnd > self::MAX_SIZE_LINE_BYTES) {
+                    throw new ConnectionException('Chunked response size line exceeds the configured size limit');
                 }
 
                 $line = substr($this->rawBuffer, 0, $lineEnd);
@@ -87,6 +122,9 @@ final class ChunkedDecoder
                 $chunkLength = hexdec($line);
                 if (!is_int($chunkLength)) {
                     throw new ConnectionException('Chunked response length is too large');
+                }
+                if ($chunkLength > self::MAX_CHUNK_BYTES) {
+                    throw new ConnectionException('Chunked response chunk exceeds the configured size limit');
                 }
 
                 $this->pendingChunkLength = $chunkLength;
@@ -111,6 +149,10 @@ final class ChunkedDecoder
             }
 
             $this->rawBuffer = substr($this->rawBuffer, $this->pendingChunkLength + 2);
+            $this->decodedLength += $this->pendingChunkLength;
+            if ($this->decodedLength > $this->maxBodyBytes) {
+                throw new ConnectionException('Response body exceeds configured limit');
+            }
             $this->pendingChunkLength = null;
             $this->decoded .= $payload;
         }

@@ -35,6 +35,9 @@ final class MultipartBuilder
         if (!is_file($path)) {
             throw new RuntimeException("Multipart file not found: {$path}");
         }
+        if ($contentType !== null && preg_match('/[\x00-\x1F\x7F]/', $contentType) === 1) {
+            throw new RuntimeException('Multipart content type contains control characters');
+        }
 
         $clone = clone $this;
         $clone->parts[] = [

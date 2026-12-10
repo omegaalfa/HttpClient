@@ -16,6 +16,64 @@ use RuntimeException;
 
 final class StreamResponseInternalTest extends TestCase
 {
+    public function testInitialBodyHonorsResponseByteLimit(): void
+    {
+        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        self::assertNotFalse($sockets);
+        [$readSocket, $writeSocket] = $sockets;
+
+        try {
+            $this->expectException(ConnectionException::class);
+            $this->expectExceptionMessage('Response body exceeds configured limit');
+            new StreamResponse(
+                Loop::get(),
+                new ConnectionPool(),
+                $readSocket,
+                (new RequestOptions())->withMaxResponseBytes(1),
+                'limit',
+                false,
+                200,
+                new Headers(),
+                [],
+                false,
+                'too-large'
+            );
+        } finally {
+            fclose($writeSocket);
+            if (is_resource($readSocket)) {
+                fclose($readSocket);
+            }
+        }
+    }
+
+    public function testStreamingBodyHonorsResponseByteLimit(): void
+    {
+        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        self::assertNotFalse($sockets);
+        [$readSocket, $writeSocket] = $sockets;
+        fwrite($writeSocket, 'too-large');
+        fclose($writeSocket);
+
+        $stream = new StreamResponse(
+            Loop::get(),
+            new ConnectionPool(),
+            $readSocket,
+            (new RequestOptions())->withMaxResponseBytes(1),
+            'limit',
+            false,
+            200,
+            new Headers()
+        );
+
+        $this->expectException(ConnectionException::class);
+        $this->expectExceptionMessage('Response body exceeds configured limit');
+        try {
+            $stream->readChunk();
+        } finally {
+            $stream->close();
+        }
+    }
+
     public function testTotalDeadlineIsPerInstance(): void
     {
         $loop = Loop::get();

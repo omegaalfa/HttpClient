@@ -104,4 +104,66 @@ final class ChunkedDecoderTest extends TestCase
         $decoder->push(": value\r\n\r\n");
         self::assertTrue($decoder->isCompleted());
     }
+
+    public function testEnforcesBodyAndChunkLimits(): void
+    {
+        $decoder = new ChunkedDecoder(3);
+        $this->expectException(ConnectionException::class);
+        $this->expectExceptionMessage('Response body exceeds configured limit');
+        $decoder->push("4\r\nWiki\r\n0\r\n\r\n");
+    }
+
+    public function testRejectsOversizedChunkSizeLineAndTrailerLine(): void
+    {
+        try {
+            (new ChunkedDecoder())->push(str_repeat('a', 1025) . "\r\n");
+            self::fail('Expected oversized chunk size line to be rejected');
+        } catch (ConnectionException $exception) {
+            self::assertStringContainsString('size line', $exception->getMessage());
+        }
+
+        $decoder = new ChunkedDecoder();
+        $this->expectException(ConnectionException::class);
+        $this->expectExceptionMessage('trailer line');
+        $decoder->push("0\r\n" . str_repeat('a', 8193));
+    }
+
+    public function testRejectsInvalidConfiguredLimitAndOversizedDelimitedLines(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new ChunkedDecoder(0);
+    }
+
+    public function testRejectsDelimitedSizeLineAndTooManyTrailers(): void
+    {
+        $decoder = new ChunkedDecoder();
+        try {
+            $decoder->push(str_repeat('a', 1025));
+            self::fail('Expected an unterminated size line to be rejected');
+        } catch (ConnectionException $exception) {
+            self::assertStringContainsString('size line', $exception->getMessage());
+        }
+
+        $trailers = '';
+        for ($i = 0; $i < 101; $i++) {
+            $trailers .= "X-Trailer-{$i}: value\r\n";
+        }
+        $this->expectException(ConnectionException::class);
+        $this->expectExceptionMessage('Too many');
+        (new ChunkedDecoder())->push("0\r\n" . $trailers . "\r\n");
+    }
+
+    public function testRejectsDelimitedTrailerAndOversizedChunk(): void
+    {
+        try {
+            (new ChunkedDecoder())->push("0\r\n" . str_repeat('a', 8193) . "\r\n");
+            self::fail('Expected oversized trailer to be rejected');
+        } catch (ConnectionException $exception) {
+            self::assertStringContainsString('trailer line', $exception->getMessage());
+        }
+
+        $this->expectException(ConnectionException::class);
+        $this->expectExceptionMessage('chunk exceeds');
+        (new ChunkedDecoder())->push("1000001\r\n");
+    }
 }

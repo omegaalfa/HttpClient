@@ -183,4 +183,22 @@ final class RequestOptionsTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         new RequestOptions(maxDecompressedBytes: 0);
     }
+
+    public function testResponseByteLimitIsImmutableAndValidated(): void
+    {
+        $base = new RequestOptions();
+        $changed = $base->withMaxResponseBytes(1024);
+
+        self::assertSame(64 * 1024 * 1024, $base->maxResponseBytes);
+        self::assertSame(1024, $changed->maxResponseBytes);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $base->withMaxResponseBytes(0);
+    }
+
+    public function testConstructorRejectsInvalidResponseByteLimit(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new RequestOptions(maxResponseBytes: 0);
+    }
 }

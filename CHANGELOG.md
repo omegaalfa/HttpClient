@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Hardened response framing and gzip decoding with bounded incremental output,
+  64 MiB response/decompressed defaults, chunked line/chunk/trailer limits, and
+  strict rejection of invalid residual or truncated data.
+- Rejected caller-controlled `Transfer-Encoding`, normalized sensitive redirect
+  headers case-insensitively, prevented multipart content-type header injection,
+  and fixed query placement around URL fragments.
+- Applied RFC-style default cookie paths and removed expired cookies instead of
+  retaining them in the jar.
 - Documented PHP 8.4+, `ext-intl`, `ext-openssl`, `ext-sockets`, and the
   conditional `ext-zlib` requirement for gzip.
 - Expanded deterministic coverage for HTTP framing, streaming, gzip, redirects,

@@ -224,6 +224,21 @@ incrementalmente também no streaming; payloads inválidos ou truncados geram
 `ConnectionException`. A saída descomprimida é limitada por padrão a 64 MiB e
 pode ser ajustada com `RequestOptions::withMaxDecompressedBytes()`.
 
+As respostas também são limitadas por padrão a 64 MiB de dados codificados.
+Use `RequestOptions::withMaxResponseBytes()` para escolher um limite por
+requisição. Respostas chunked rejeitam linhas de tamanho acima de 1 KiB, chunks
+acima de 16 MiB, linhas de trailer acima de 8 KiB ou mais de 100 trailers.
+Esses limites valem para respostas materializadas e em streaming; framing
+inválido, truncamento, falhas de CRC, membros gzip concatenados, dados
+residuais gzip e estouro do limite de descompressão fecham a conexão e geram
+`ConnectionException`.
+
+Parâmetros de query são posicionados antes de qualquer fragmento da URL;
+fragmentos nunca são enviados no request-target HTTP. O cliente controla o
+framing da requisição, portanto rejeita o header `Transfer-Encoding` fornecido
+por quem chama para impedir requests ambíguos com
+`Transfer-Encoding`/`Content-Length`.
+
 Para SSE:
 
 ```php

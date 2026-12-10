@@ -209,6 +209,23 @@ final class SocketTransportTest extends TestCase
         self::assertSame((string) strlen('{"name":"book"}'), $prepared['headers']->get('Content-Length'));
     }
 
+    public function testPrepareRequestPlacesQueryBeforeFragmentAndRejectsTransferEncoding(): void
+    {
+        $transport = new SocketTransport(Loop::get());
+        $options = new RequestOptions();
+        $request = new Request('GET', 'http://example.com/items#fragment', new Headers(), null, ['page' => 2], [], null, $options);
+        $prepared = $this->invokePrepared($transport, $request, $options);
+
+        self::assertSame('http://example.com/items?page=2', $prepared['url']);
+
+        $this->expectException(ConnectionException::class);
+        $this->invokePrepared(
+            $transport,
+            new Request('POST', 'http://example.com/items', new Headers(['Transfer-Encoding' => 'chunked']), 'x', [], [], null, $options),
+            $options
+        );
+    }
+
     public function testPrepareRequestIncludesNonDefaultPortInHostHeader(): void
     {
         $options = new RequestOptions();

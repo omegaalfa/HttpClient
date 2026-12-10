@@ -140,6 +140,23 @@ final class MultipartBuilderTest extends TestCase
         }
     }
 
+    public function testFileRejectsControlCharactersInContentType(): void
+    {
+        $tmpFile = tempnam(sys_get_temp_dir(), 'multipart-test-');
+        self::assertNotFalse($tmpFile);
+        file_put_contents($tmpFile, 'x');
+
+        try {
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('content type');
+            MultipartBuilder::make()->file('document', $tmpFile, null, "text/plain\r\nX-Injected: yes");
+        } finally {
+            if (is_file($tmpFile)) {
+                unlink($tmpFile);
+            }
+        }
+    }
+
     public function testBuildToStreamKeepsLargeUploadsOutOfMemory(): void
     {
         $tmpFile = tempnam(sys_get_temp_dir(), 'multipart-test-');
