@@ -437,6 +437,32 @@ final class SocketTransportTest extends TestCase
         $this->invokePrivate($transport, 'parseProxy', 'ftp://proxy.example');
     }
 
+    public function testProxyCredentialsAreParsedAndEncodedForProxyAuthentication(): void
+    {
+        $transport = new SocketTransport(Loop::get());
+        self::assertSame(
+            ['host' => 'proxy.example', 'port' => 8080, 'user' => 'user', 'password' => 'p@ss'],
+            $this->invokePrivate($transport, 'parseProxy', 'http://user:p%40ss@proxy.example')
+        );
+        self::assertSame(
+            'Basic ' . base64_encode('user:p@ss'),
+            $this->invokePrivate($transport, 'proxyAuthorization', 'http://user:p%40ss@proxy.example')
+        );
+    }
+
+    public function testInvalidProxyErrorDoesNotExposeCredentials(): void
+    {
+        $transport = new SocketTransport(Loop::get());
+
+        try {
+            $this->invokePrivate($transport, 'parseProxy', 'http://user:secret@');
+            self::fail('Invalid proxy URL should be rejected');
+        } catch (ConnectionException $exception) {
+            self::assertStringNotContainsString('secret', $exception->getMessage());
+            self::assertSame('Invalid proxy URL: proxy', $exception->getMessage());
+        }
+    }
+
     public function testRequestLineValidationRejectsEmptyAndControlParts(): void
     {
         $transport = new SocketTransport(Loop::get());

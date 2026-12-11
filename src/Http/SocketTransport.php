@@ -63,6 +63,12 @@ final class SocketTransport implements TransportInterface
         $requestTarget = ($options->proxy !== null && $scheme === 'http')
             ? $prepared['url']
             : $path;
+        if ($options->proxy !== null && $scheme === 'http') {
+            $proxyAuthorization = $this->proxyAuthorization($options->proxy);
+            if ($proxyAuthorization !== null) {
+                $prepared['headers']->set('Proxy-Authorization', $proxyAuthorization);
+            }
+        }
         $poolKey = $this->connectionPoolKey($scheme, $host, $port, $options);
         $socket = $this->openSocket($scheme, $host, $port, $options, $poolKey, $totalDeadlineNs);
         $keepAlive = false;
@@ -130,6 +136,12 @@ final class SocketTransport implements TransportInterface
         $requestTarget = ($options->proxy !== null && $scheme === 'http')
             ? $prepared['url']
             : $path;
+        if ($options->proxy !== null && $scheme === 'http') {
+            $proxyAuthorization = $this->proxyAuthorization($options->proxy);
+            if ($proxyAuthorization !== null) {
+                $prepared['headers']->set('Proxy-Authorization', $proxyAuthorization);
+            }
+        }
         $poolKey = $this->connectionPoolKey($scheme, $host, $port, $options);
         $socket = $this->openSocket($scheme, $host, $port, $options, $poolKey, $totalDeadlineNs);
         $keepAlive = false;
@@ -479,12 +491,14 @@ final class SocketTransport implements TransportInterface
      */
     private function establishConnectTunnel($socket, string $host, int $port, RequestOptions $options, int $deadlineNs): void
     {
+        $proxyAuthorization = $this->proxyAuthorization($options->proxy);
         $payload = sprintf(
-            "CONNECT %s:%d HTTP/1.1\r\nHost: %s:%d\r\nProxy-Connection: keep-alive\r\n\r\n",
+            "CONNECT %s:%d HTTP/1.1\r\nHost: %s:%d\r\nProxy-Connection: keep-alive\r\n%s\r\n",
             $host,
             $port,
             $host,
-            $port
+            $port,
+            $proxyAuthorization === null ? '' : 'Proxy-Authorization: ' . $proxyAuthorization
         );
 
         $this->writePayload($socket, $payload, $options);
@@ -562,7 +576,7 @@ final class SocketTransport implements TransportInterface
     }
 
     /**
-     * @return array{host: string, port: int}
+     * @return array{host: string, port: int, user?: string, password?: string}
      */
     private function parseProxy(string $proxy): array
     {
@@ -570,7 +584,7 @@ final class SocketTransport implements TransportInterface
         $parts = parse_url($candidate);
 
         if ($parts === false || !isset($parts['host'])) {
-            throw new ConnectionException('Invalid proxy URL: ' . $proxy);
+            throw new ConnectionException('Invalid proxy URL: ' . $this->proxyDescription($proxy));
         }
 
         $scheme = strtolower((string)($parts['scheme'] ?? 'http'));
@@ -578,10 +592,42 @@ final class SocketTransport implements TransportInterface
             throw new ConnectionException('Unsupported proxy scheme: ' . $scheme);
         }
 
-        return [
+        $parsed = [
             'host' => (string)$parts['host'],
             'port' => (int)($parts['port'] ?? 8080),
         ];
+        if (isset($parts['user'])) {
+            $parsed['user'] = rawurldecode((string)$parts['user']);
+            $parsed['password'] = rawurldecode((string)($parts['pass'] ?? ''));
+        }
+
+        return $parsed;
+    }
+
+    private function proxyAuthorization(?string $proxy): ?string
+    {
+        if ($proxy === null) {
+            return null;
+        }
+
+        $parsed = $this->parseProxy($proxy);
+        if (!isset($parsed['user'])) {
+            return null;
+        }
+
+        return 'Basic ' . base64_encode($parsed['user'] . ':' . ($parsed['password'] ?? ''));
+    }
+
+    private function proxyDescription(string $proxy): string
+    {
+        $candidate = str_contains($proxy, '://') ? $proxy : 'http://' . $proxy;
+        $parts = parse_url($candidate);
+        if ($parts === false || !isset($parts['host'])) {
+            return 'proxy';
+        }
+
+        $port = isset($parts['port']) ? ':' . (int) $parts['port'] : '';
+        return (string) $parts['host'] . $port;
     }
 
     /**

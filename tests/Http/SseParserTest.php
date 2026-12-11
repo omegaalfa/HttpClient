@@ -23,6 +23,39 @@ final class SseParserTest extends TestCase
         self::assertFalse($events[0]->done());
     }
 
+    public function testPushAcceptsCarriageReturnAndCrLfLineEndings(): void
+    {
+        $parser = new SseParser();
+        $events = $parser->push("data: first\r\rdata: second\r\r");
+        $events = [...$events, ...$parser->finish()];
+
+        self::assertCount(2, $events);
+        self::assertSame('first', $events[0]->data());
+        self::assertSame('second', $events[1]->data());
+    }
+
+    public function testPushHandlesCrLfSplitAcrossChunks(): void
+    {
+        $parser = new SseParser();
+        self::assertSame([], $parser->push("data: split\r"));
+        $events = $parser->push("\ndata: done\r\n\r\n");
+
+        self::assertCount(1, $events);
+        self::assertSame("split\ndone", $events[0]->data());
+    }
+
+    public function testPushHandlesCarriageReturnAtStartAndEndOfChunks(): void
+    {
+        $parser = new SseParser();
+        $events = $parser->push("\rdata: start\r\rdata: end\r");
+        self::assertCount(1, $events);
+        self::assertSame('start', $events[0]->data());
+
+        $events = [...$parser->push("\r"), ...$parser->finish()];
+        self::assertCount(1, $events);
+        self::assertSame('end', $events[0]->data());
+    }
+
     public function testPushTreatsDoneMarkerAsRegularData(): void
     {
         $parser = new SseParser();

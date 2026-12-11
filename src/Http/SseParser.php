@@ -31,8 +31,26 @@ final class SseParser
         $events = [];
 
         while (true) {
-            $lineEnd = strpos($this->buffer, "\n");
-            if ($lineEnd === false) {
+            $lineEnd = null;
+            $terminatorLength = 0;
+            $bufferLength = strlen($this->buffer);
+            for ($index = 0; $index < $bufferLength; $index++) {
+                if ($this->buffer[$index] === "\n") {
+                    $lineEnd = $index;
+                    $terminatorLength = 1;
+                    break;
+                }
+                if ($this->buffer[$index] === "\r") {
+                    if ($index + 1 === $bufferLength) {
+                        break;
+                    }
+                    $lineEnd = $index;
+                    $terminatorLength = $this->buffer[$index + 1] === "\n" ? 2 : 1;
+                    break;
+                }
+            }
+
+            if ($lineEnd === null) {
                 if (strlen($this->buffer) > self::MAX_LINE_BYTES) {
                     throw new \RuntimeException('SSE line exceeds the configured size limit');
                 }
@@ -44,8 +62,7 @@ final class SseParser
             }
 
             $line = substr($this->buffer, 0, $lineEnd);
-            $this->buffer = substr($this->buffer, $lineEnd + 1);
-            $line = rtrim($line, "\r");
+            $this->buffer = substr($this->buffer, $lineEnd + $terminatorLength);
 
             if ($line === '') {
                 $event = $this->dispatchCurrentEvent();
@@ -84,6 +101,12 @@ final class SseParser
      */
     public function finish(): array
     {
+        if ($this->buffer === "\r") {
+            $this->buffer = '';
+            $event = $this->dispatchCurrentEvent();
+            return $event === null ? [] : [$event];
+        }
+
         // The SSE format dispatches only events terminated by a blank line.
         // Discard an unfinished trailing line/event at EOF.
         $this->buffer = '';

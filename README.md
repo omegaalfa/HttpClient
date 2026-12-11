@@ -257,6 +257,8 @@ try {
 `requireDone: true` requires the configured detector to recognize the end of the stream.
 For markers such as `data: [DONE]`, use
 `AsyncHttpClient::doneMarkerCompletionDetector()`.
+SSE line endings may be `LF`, `CRLF`, or `CR`; call the package function
+`await()` to observe the task and rethrow its original failure.
 
 ## API at a glance
 
@@ -308,6 +310,7 @@ write timeout of 30 s and total operation timeout of 60 s.
 
 - TLS verifies certificates and hostnames by default; keep this option enabled in production.
 - Cross-origin redirects remove `Authorization`, `Proxy-Authorization`, `Cookie` and configured sensitive headers.
+- HTTP proxies support URL credentials such as `http://user:password@proxy:8080`; credentials are sent only to the proxy.
 - HTTPS → HTTP redirects are blocked by default.
 - HTTP framing is strictly validated; headers exceeding 64 KiB or 100 lines are rejected.
 - SSE lines are limited to 64 KiB and incomplete events at EOF are discarded.

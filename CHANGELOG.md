@@ -21,5 +21,5 @@
 - Established English as the official repository language, with complete
   Brazilian Portuguese translations of public documentation.
 
-Release status and quality metrics remain in the local readiness report. This
-entry does not declare a published version. The changelog is maintained in English.
+Release status and quality metrics remain in the local readiness report. These
+notes remain under `Unreleased` until a version is published.

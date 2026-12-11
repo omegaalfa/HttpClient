@@ -194,6 +194,22 @@ final class AsyncHttpClientIntegrationTest extends TestCase
         await($client->get('http://127.0.0.1:1/refused'));
     }
 
+    public function testProxyConnectionFailureDoesNotExposeProxyPassword(): void
+    {
+        $client = (new AsyncHttpClient())
+            ->withProxy('http://proxy-user:proxy-secret@127.0.0.1:1')
+            ->connectTimeout(0.2)
+            ->totalTimeout(0.5);
+
+        try {
+            await($client->get('http://example.test/proxy-failure'));
+            self::fail('The unavailable proxy should cause a connection failure');
+        } catch (ConnectionException $exception) {
+            self::assertStringNotContainsString('proxy-secret', $exception->getMessage());
+            self::assertStringNotContainsString('proxy-user:', $exception->getMessage());
+        }
+    }
+
     public function testFollowRedirectsDisabledKeepsOriginalStatus(): void
     {
         $client = (new AsyncHttpClient())

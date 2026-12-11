@@ -259,6 +259,8 @@ try {
 `requireDone: true` exige que o detector configurado reconheça o fim do fluxo.
 Para marcadores como `data: [DONE]`, use
 `AsyncHttpClient::doneMarkerCompletionDetector()`.
+Os terminadores de linha SSE podem ser `LF`, `CRLF` ou `CR`; use a função
+`await()` do pacote para observar a `Task` e relançar sua falha original.
 
 ## API em uma visão
 
@@ -310,6 +312,7 @@ escrita de 30 s e operação total de 60 s.
 
 - TLS verifica certificado e hostname por padrão; mantenha essa opção ativa em produção.
 - Redirects entre origens removem `Authorization`, `Proxy-Authorization`, `Cookie` e headers sensíveis configurados.
+- Proxies HTTP aceitam credenciais na URL, como `http://user:password@proxy:8080`; elas são enviadas somente ao proxy.
 - Redirect HTTPS → HTTP é bloqueado por padrão.
 - Framing HTTP é validado estritamente; headers excedendo 64 KiB ou 100 linhas são rejeitados.
 - Linhas SSE têm limite de 64 KiB e eventos incompletos no EOF são descartados.
