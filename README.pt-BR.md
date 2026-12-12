@@ -315,6 +315,22 @@ valores negativos. Use explicitamente zero ou um valor positivo.
 - `CookieJar`: armazenamento, seleção e validação de cookies;
 - `HttpException`, `ConnectionException` e `TimeoutException`: erros do domínio.
 
+Para obter um contexto seguro para logs, use `HttpException::safeContext()`:
+
+```php
+try {
+    $response = await($client->get('/account'));
+} catch (HttpException $exception) {
+    error_log((string) json_encode($exception->safeContext(), JSON_THROW_ON_ERROR));
+}
+```
+
+O contexto inclui metadados da requisição, status, tamanho do corpo e headers,
+redigindo `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`,
+`X-Api-Key` e headers sensíveis configurados. Os corpos da requisição e da
+resposta nunca são incluídos. `request()` e `response()` continuam retornando os
+objetos completos; não serialize esses acessores em logs.
+
 ## Segurança e limites conhecidos
 
 - TLS verifica certificado e hostname por padrão; mantenha essa opção ativa em produção.

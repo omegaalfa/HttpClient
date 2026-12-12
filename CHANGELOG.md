@@ -7,6 +7,8 @@
 - Deprecated the silent normalization of negative retry and redirect options to
   zero; a future major version is planned to reject them with
   `InvalidArgumentException`.
+- Added `HttpException::safeContext()` for redacted, log-safe exception context
+  without request or response bodies.
 - Corrected the roadmap and documented the current mutable `RequestOptions`
   contract in English and Brazilian Portuguese.
 - Hardened response framing and gzip decoding with bounded incremental output,
