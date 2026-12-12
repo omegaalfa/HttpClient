@@ -101,7 +101,7 @@ final class RequestOptionsTest extends TestCase
         self::assertFalse($disabled->sendJson);
     }
 
-    public function testRetryAndRedirectConfiguration(): void
+    public function testNegativeRetryAndRedirectValuesAreClampedForBackwardCompatibility(): void
     {
         $options = (new RequestOptions())
             ->withRetries(-5)
