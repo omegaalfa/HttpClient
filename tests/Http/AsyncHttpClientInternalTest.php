@@ -9,6 +9,7 @@ use Omegaalfa\HttpClient\Http\Exceptions\ConnectionException;
 use Omegaalfa\HttpClient\Http\Headers;
 use Omegaalfa\HttpClient\Http\Response;
 use Omegaalfa\HttpClient\Http\RequestOptions;
+use Omegaalfa\HttpClient\Http\RetryJitter;
 use Omegaalfa\HttpClient\Http\SseEvent;
 use Omegaalfa\HttpClient\Http\Testing\MockTransport;
 use PHPUnit\Framework\TestCase;
@@ -118,6 +119,91 @@ final class AsyncHttpClientInternalTest extends TestCase
         self::assertSame('ok', $response->body());
         self::assertCount(2, $transport->requests());
         self::assertSame('GET', $transport->lastRequest()?->method);
+    }
+
+    public function testRetryAfterSecondsAreUsedFor503WhenEnabled(): void
+    {
+        $client = new AsyncHttpClient();
+        $options = (new RequestOptions())
+            ->withRespectRetryAfter()
+            ->withMaxRetryAfterMs(5000);
+
+        self::assertSame(
+            2000,
+            $this->invokePrivate(
+                $client,
+                'calculateRetryDelayMs',
+                1,
+                $options,
+                503,
+                new Headers(['Retry-After' => '2'])
+            )
+        );
+    }
+
+    public function testRetryAfterIsIgnoredByDefaultAndFor429(): void
+    {
+        $client = new AsyncHttpClient();
+        $options = (new RequestOptions())->withRetryDelay(7);
+        $headers = new Headers(['Retry-After' => '2']);
+
+        self::assertSame(7, $this->invokePrivate($client, 'calculateRetryDelayMs', 1, $options, 503, $headers));
+        self::assertSame(7, $this->invokePrivate($client, 'calculateRetryDelayMs', 1, $options->withRespectRetryAfter(), 429, $headers));
+    }
+
+    public function testRetryAfterLimitAndInvalidValuesFallBackToJitter(): void
+    {
+        $client = new AsyncHttpClient();
+        $options = (new RequestOptions())
+            ->withRespectRetryAfter()
+            ->withMaxRetryAfterMs(5000)
+            ->withRetryDelay(17)
+            ->withRetryJitter(RetryJitter::None);
+
+        self::assertSame(5000, $this->invokePrivate($client, 'calculateRetryDelayMs', 1, $options, 503, new Headers(['Retry-After' => '3600'])));
+        self::assertSame(17, $this->invokePrivate($client, 'calculateRetryDelayMs', 1, $options, 503, new Headers(['Retry-After' => 'abc'])));
+        self::assertSame(17, $this->invokePrivate($client, 'calculateRetryDelayMs', 1, $options, 503, new Headers(['Retry-After' => '-5'])));
+    }
+
+    public function testRetryAfterHttpDatesUseTheRemainingDelayOrZero(): void
+    {
+        $client = new AsyncHttpClient();
+        $options = (new RequestOptions())->withRespectRetryAfter()->withMaxRetryAfterMs(5000);
+
+        $future = gmdate('D, d M Y H:i:s \G\M\T', time() + 2);
+        $futureDelay = $this->invokePrivate($client, 'calculateRetryDelayMs', 1, $options, 503, new Headers(['Retry-After' => $future]));
+        self::assertGreaterThanOrEqual(1000, $futureDelay);
+        self::assertLessThanOrEqual(2000, $futureDelay);
+
+        $past = gmdate('D, d M Y H:i:s \G\M\T', time() - 2);
+        self::assertSame(0, $this->invokePrivate($client, 'calculateRetryDelayMs', 1, $options, 503, new Headers(['Retry-After' => $past])));
+    }
+
+    public function test429IsNotRetriedBecauseItIsNotAnExistingRetryCondition(): void
+    {
+        $transport = new MockTransport([
+            new Response(429, new Headers(['Retry-After' => '0']), 'busy'),
+            new Response(200, new Headers(), 'ok'),
+        ]);
+        $client = (new AsyncHttpClient(transport: $transport))
+            ->withRetries(1)
+            ->withRespectRetryAfter();
+
+        self::assertSame(429, await($client->get('https://api.example.com/x'))->status());
+        self::assertCount(1, $transport->requests());
+    }
+
+    public function testRetryAfterDelayIsBoundByTheTotalDeadline(): void
+    {
+        $client = (new AsyncHttpClient(transport: new MockTransport([
+            new Response(503, new Headers(['Retry-After' => '1']), 'busy'),
+        ])))
+            ->withRetries(1)
+            ->withRespectRetryAfter()
+            ->withTimeout(0.000001);
+
+        $this->expectException(\Omegaalfa\HttpClient\Http\Exceptions\TimeoutException::class);
+        await($client->get('https://api.example.com/x'));
     }
 
     public function testDoesNotRetryNonIdempotentRequests(): void

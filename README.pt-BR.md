@@ -291,6 +291,25 @@ Padrões relevantes: retries desativados, TLS verificado, keep-alive e compress�
 desativados, até três redirects, timeout de conexão de 10 s, leitura de 30 s,
 escrita de 30 s e operação total de 60 s.
 
+Os atrasos de retry usam `RetryJitter::None` por padrão, preservando o atraso
+fixo ou exponencial configurado. Use `RetryJitter::Full` para um atraso aleatório
+entre `0` e o limite calculado, ou `RetryJitter::Equal` para um atraso entre a
+metade do limite e o próprio limite. O limite é `retryDelayMs` ou
+`retryDelayMs * 2^(tentativa-1)` quando o backoff exponencial está ativo.
+
+O suporte a `Retry-After` é opcional com `withRespectRetryAfter()`. Para
+respostas que já participam da política de retry, atualmente `503`, valores
+inteiros são interpretados como segundos e valores IMF-fixdate como datas HTTP.
+O atraso é limitado por `withMaxRetryAfterMs()` e pelo deadline total da
+requisição. Valores inválidos usam o cálculo normal de jitter/backoff, e o
+jitter não é aplicado a uma instrução `Retry-After` válida. `429` não é retentado
+pela política existente.
+
+Valores negativos passados a `withRetries()`, `withRetryDelay()` ou
+`withFollowRedirects()` são atualmente normalizados para `0`. Esse clamp está
+descontinuado: uma versão major futura lançará `InvalidArgumentException` para
+valores negativos. Use explicitamente zero ou um valor positivo.
+
 ### Resposta materializada
 
 `Response` oferece `status()`, `headers()`, `body()`, `text()`, `json()`,
@@ -299,7 +318,9 @@ escrita de 30 s e operação total de 60 s.
 ### Componentes de suporte
 
 - `Headers`: coleção case-insensitive com múltiplos valores;
-- `RequestOptions`: configuração imutável da requisição;
+- `RequestOptions`: configuração da requisição; os métodos `with*()` retornam
+  cópias, mas suas propriedades públicas continuam mutáveis por compatibilidade
+  retroativa e não devem ser alteradas após a construção;
 - `MultipartBuilder`: campos e arquivos multipart;
 - `TransportInterface`: fronteira de transporte injetável;
 - `SocketTransport`: TCP/TLS, proxy, redirects e framing HTTP/1.1;
@@ -307,6 +328,22 @@ escrita de 30 s e operação total de 60 s.
 - `Testing\MockTransport`: respostas enfileiradas e inspeção de requests;
 - `CookieJar`: armazenamento, seleção e validação de cookies;
 - `HttpException`, `ConnectionException` e `TimeoutException`: erros do domínio.
+
+Para obter um contexto seguro para logs, use `HttpException::safeContext()`:
+
+```php
+try {
+    $response = await($client->get('/account'));
+} catch (HttpException $exception) {
+    error_log((string) json_encode($exception->safeContext(), JSON_THROW_ON_ERROR));
+}
+```
+
+O contexto inclui metadados da requisição, status, tamanho do corpo e headers,
+redigindo `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`,
+`X-Api-Key` e headers sensíveis configurados. Os corpos da requisição e da
+resposta nunca são incluídos. `request()` e `response()` continuam retornando os
+objetos completos; não serialize esses acessores em logs.
 
 ## Segurança e limites conhecidos
 
