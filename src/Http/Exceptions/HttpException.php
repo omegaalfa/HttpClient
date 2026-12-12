@@ -59,25 +59,35 @@ class HttpException extends RuntimeException
             }
         }
 
+        /** @var array<string, true> $sensitiveHeaders */
         $sensitiveHeaders = array_fill_keys($sensitiveHeaders, true);
+
+        /** @var array<string, string> $requestHeaders */
+        $requestHeaders = $this->request === null
+            ? []
+            : self::redactHeaders($this->request->headers, $sensitiveHeaders);
+        /** @var array<string, string> $responseHeaders */
+        $responseHeaders = $this->response === null
+            ? []
+            : self::redactHeaders($this->response->headers(), $sensitiveHeaders);
 
         return [
             'method' => $this->request?->method,
             'url' => $this->request === null ? null : self::safeUrl($this->request->url),
             'status' => $this->response?->status(),
-            'request_headers' => $this->request === null
-                ? []
-                : self::redactHeaders($this->request->headers, $sensitiveHeaders),
-            'response_headers' => $this->response === null
-                ? []
-                : self::redactHeaders($this->response->headers(), $sensitiveHeaders),
+            'request_headers' => $requestHeaders,
+            'response_headers' => $responseHeaders,
             'body_bytes' => $this->response === null ? null : strlen($this->response->body()),
         ];
     }
 
-    /** @param array<string, true> $sensitiveHeaders @return array<string, string> */
+    /**
+     * @param array<string, true> $sensitiveHeaders
+     * @return array<string, string>
+     */
     private static function redactHeaders(Headers $headers, array $sensitiveHeaders): array
     {
+        /** @var array<string, string> $redacted */
         $redacted = [];
         foreach ($headers->toArray() as $name => $value) {
             $redacted[$name] = isset($sensitiveHeaders[strtolower($name)]) ? '[redacted]' : $value;
