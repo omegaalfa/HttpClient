@@ -297,7 +297,9 @@ write timeout of 30 s and total operation timeout of 60 s.
 ### Supporting components
 
 - `Headers`: case-insensitive collection with multiple values;
-- `RequestOptions`: immutable request configuration;
+- `RequestOptions`: request configuration; the `with*()` methods return copies,
+  but its public properties remain mutable for backward compatibility and should
+  not be changed after construction;
 - `MultipartBuilder`: multipart fields and files;
 - `TransportInterface`: injectable transport boundary;
 - `SocketTransport`: TCP/TLS, proxies, redirects and HTTP/1.1 framing;

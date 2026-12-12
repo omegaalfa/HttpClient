@@ -299,7 +299,9 @@ escrita de 30 s e operação total de 60 s.
 ### Componentes de suporte
 
 - `Headers`: coleção case-insensitive com múltiplos valores;
-- `RequestOptions`: configuração imutável da requisição;
+- `RequestOptions`: configuração da requisição; os métodos `with*()` retornam
+  cópias, mas suas propriedades públicas continuam mutáveis por compatibilidade
+  retroativa e não devem ser alteradas após a construção;
 - `MultipartBuilder`: campos e arquivos multipart;
 - `TransportInterface`: fronteira de transporte injetável;
 - `SocketTransport`: TCP/TLS, proxy, redirects e framing HTTP/1.1;
