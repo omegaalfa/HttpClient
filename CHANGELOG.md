@@ -9,6 +9,10 @@
   `InvalidArgumentException`.
 - Added `HttpException::safeContext()` for redacted, log-safe exception context
   without request or response bodies.
+- Added opt-in `RetryJitter::Full` and `RetryJitter::Equal` strategies while
+  preserving `RetryJitter::None` as the default.
+- Added opt-in `Retry-After` handling for existing `503` retries, bounded by the
+  configured maximum and total deadline.
 - Corrected the roadmap and documented the current mutable `RequestOptions`
   contract in English and Brazilian Portuguese.
 - Hardened response framing and gzip decoding with bounded incremental output,

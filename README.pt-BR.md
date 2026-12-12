@@ -291,6 +291,20 @@ Padrões relevantes: retries desativados, TLS verificado, keep-alive e compress�
 desativados, até três redirects, timeout de conexão de 10 s, leitura de 30 s,
 escrita de 30 s e operação total de 60 s.
 
+Os atrasos de retry usam `RetryJitter::None` por padrão, preservando o atraso
+fixo ou exponencial configurado. Use `RetryJitter::Full` para um atraso aleatório
+entre `0` e o limite calculado, ou `RetryJitter::Equal` para um atraso entre a
+metade do limite e o próprio limite. O limite é `retryDelayMs` ou
+`retryDelayMs * 2^(tentativa-1)` quando o backoff exponencial está ativo.
+
+O suporte a `Retry-After` é opcional com `withRespectRetryAfter()`. Para
+respostas que já participam da política de retry, atualmente `503`, valores
+inteiros são interpretados como segundos e valores IMF-fixdate como datas HTTP.
+O atraso é limitado por `withMaxRetryAfterMs()` e pelo deadline total da
+requisição. Valores inválidos usam o cálculo normal de jitter/backoff, e o
+jitter não é aplicado a uma instrução `Retry-After` válida. `429` não é retentado
+pela política existente.
+
 Valores negativos passados a `withRetries()`, `withRetryDelay()` ou
 `withFollowRedirects()` são atualmente normalizados para `0`. Esse clamp está
 descontinuado: uma versão major futura lançará `InvalidArgumentException` para

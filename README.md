@@ -289,6 +289,19 @@ Key defaults: retries disabled, TLS verified, keep-alive and compression
 disabled, up to three redirects, connection timeout of 10 s, read timeout of 30 s,
 write timeout of 30 s and total operation timeout of 60 s.
 
+Retry delays use `RetryJitter::None` by default, preserving the configured fixed
+or exponential delay. Opt in to `RetryJitter::Full` for a random delay from
+`0` to the calculated cap, or `RetryJitter::Equal` for a delay from half the
+cap to the cap. The cap is `retryDelayMs` or `retryDelayMs * 2^(attempt-1)`
+when exponential backoff is enabled.
+
+`Retry-After` support is opt-in with `withRespectRetryAfter()`. For responses
+that already participate in the retry policy, currently `503`, integer values
+are interpreted as seconds and IMF-fixdate values as HTTP dates. The delay is
+limited by `withMaxRetryAfterMs()` and the total request deadline. Invalid
+values use the normal jitter/backoff calculation, and jitter is not applied to
+a valid `Retry-After` instruction. `429` is not retried by the existing policy.
+
 Negative values passed to `withRetries()`, `withRetryDelay()` or
 `withFollowRedirects()` are currently normalized to `0`. This clamp is
 deprecated: a future major version will throw `InvalidArgumentException` for
