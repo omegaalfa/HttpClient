@@ -693,8 +693,7 @@ final class AsyncHttpClient
         ?RequestOptions $options = null,
         ?int $status = null,
         ?Headers $headers = null
-    ): void
-    {
+    ): void {
         $options ??= $request->options ?? $this->options;
         $delayMs = $this->calculateRetryDelayMs($attempt, $options, $status, $headers);
 

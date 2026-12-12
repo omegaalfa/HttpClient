@@ -22,7 +22,6 @@ enum RetryJitter
         return match ($this) {
             self::Full => $randomInt(0, $cap),
             self::Equal => intdiv($cap, 2) + $randomInt(0, intdiv($cap, 2)),
-            self::None => $cap,
         };
     }
 
