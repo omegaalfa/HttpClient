@@ -54,14 +54,11 @@ from the minimum release gate.
 
 ## P2 — security and resilience
 
-Add a configurable materialized-response byte limit and IPv4/IPv6, proxy CONNECT,
-redirect-policy and resource-retention fixtures. Document SSRF destination policy
-as an application responsibility.
+Keep the IPv4/IPv6, proxy CONNECT, redirect-policy and resource-retention
+fixtures. Document SSRF destination policy as an application responsibility.
 
 ### P2 acceptance criteria
 
-- A configured materialized-response byte limit aborts before unbounded growth
-  and has tests for boundary, overflow and cleanup behavior.
 - IPv4, IPv6, HTTP proxy, CONNECT proxy, redirect credential policy and resource
   retention tests pass deterministically without external network access.
 - Security review records no reproducible CRLF, framing ambiguity, TLS downgrade
@@ -80,3 +77,13 @@ and publish only measurements captured under equivalent conditions.
   reuse and error rate for materialized, streaming and keep-alive modes.
 - No performance claim is published unless the raw command, environment and
   dataset are reproducible by another maintainer.
+
+## Future 2.0 compatibility
+
+- Reassess `RequestOptions` mutability and introduce a deeply immutable or
+  readonly-compatible contract only with an explicit migration plan. Until then,
+  public properties remain mutable for backward compatibility.
+- Replace the silent clamping of negative values in `withRetries()`,
+  `withRetryDelay()` and `withFollowRedirects()` with `InvalidArgumentException`
+  in the next major version. Acceptance requires exception tests and a
+  corresponding breaking-change entry in `CHANGELOG.md`.

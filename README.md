@@ -289,6 +289,24 @@ Key defaults: retries disabled, TLS verified, keep-alive and compression
 disabled, up to three redirects, connection timeout of 10 s, read timeout of 30 s,
 write timeout of 30 s and total operation timeout of 60 s.
 
+Retry delays use `RetryJitter::None` by default, preserving the configured fixed
+or exponential delay. Opt in to `RetryJitter::Full` for a random delay from
+`0` to the calculated cap, or `RetryJitter::Equal` for a delay from half the
+cap to the cap. The cap is `retryDelayMs` or `retryDelayMs * 2^(attempt-1)`
+when exponential backoff is enabled.
+
+`Retry-After` support is opt-in with `withRespectRetryAfter()`. For responses
+that already participate in the retry policy, currently `503`, integer values
+are interpreted as seconds and IMF-fixdate values as HTTP dates. The delay is
+limited by `withMaxRetryAfterMs()` and the total request deadline. Invalid
+values use the normal jitter/backoff calculation, and jitter is not applied to
+a valid `Retry-After` instruction. `429` is not retried by the existing policy.
+
+Negative values passed to `withRetries()`, `withRetryDelay()` or
+`withFollowRedirects()` are currently normalized to `0`. This clamp is
+deprecated: a future major version will throw `InvalidArgumentException` for
+negative values. Use zero or a positive value explicitly.
+
 ### Buffered response
 
 `Response` provides `status()`, `headers()`, `body()`, `text()`, `json()`,
@@ -297,7 +315,9 @@ write timeout of 30 s and total operation timeout of 60 s.
 ### Supporting components
 
 - `Headers`: case-insensitive collection with multiple values;
-- `RequestOptions`: immutable request configuration;
+- `RequestOptions`: request configuration; the `with*()` methods return copies,
+  but its public properties remain mutable for backward compatibility and should
+  not be changed after construction;
 - `MultipartBuilder`: multipart fields and files;
 - `TransportInterface`: injectable transport boundary;
 - `SocketTransport`: TCP/TLS, proxies, redirects and HTTP/1.1 framing;
@@ -305,6 +325,22 @@ write timeout of 30 s and total operation timeout of 60 s.
 - `Testing\MockTransport`: queued responses and request inspection;
 - `CookieJar`: cookie storage, selection and validation;
 - `HttpException`, `ConnectionException` and `TimeoutException`: domain errors.
+
+For log-safe exception context, use `HttpException::safeContext()`:
+
+```php
+try {
+    $response = await($client->get('/account'));
+} catch (HttpException $exception) {
+    error_log((string) json_encode($exception->safeContext(), JSON_THROW_ON_ERROR));
+}
+```
+
+The context includes request metadata, status, body size and headers, while
+redacting `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`,
+`X-Api-Key` and configured sensitive headers. Request and response bodies are
+never included. `request()` and `response()` still return the complete objects;
+do not serialize those accessors into logs.
 
 ## Security and known limitations
 

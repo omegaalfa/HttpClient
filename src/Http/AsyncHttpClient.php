@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Omegaalfa\HttpClient\Http;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use Omegaalfa\Loop\Loop;
 use Omegaalfa\Loop\Task;
 use Omegaalfa\HttpClient\Http\Exceptions\ConnectionException;
@@ -391,6 +393,21 @@ final class AsyncHttpClient
         return $this->withOptions($this->options->withExponentialBackoff($enabled));
     }
 
+    public function withRetryJitter(RetryJitter $jitter): self
+    {
+        return $this->withOptions($this->options->withRetryJitter($jitter));
+    }
+
+    public function withRespectRetryAfter(bool $enabled = true): self
+    {
+        return $this->withOptions($this->options->withRespectRetryAfter($enabled));
+    }
+
+    public function withMaxRetryAfterMs(int $milliseconds): self
+    {
+        return $this->withOptions($this->options->withMaxRetryAfterMs($milliseconds));
+    }
+
     public function withFollowRedirects(int|bool $value): self
     {
         return $this->withOptions($this->options->withFollowRedirects($value));
@@ -630,7 +647,7 @@ final class AsyncHttpClient
 
                     if ($this->shouldRetry($request, $exception)) {
                         $response->close();
-                        $this->sleepRetryDelay($request, $attempt, $options);
+                        $this->sleepRetryDelay($request, $attempt, $options, $response->status(), $response->headers());
                         continue;
                     }
                 }
@@ -670,13 +687,15 @@ final class AsyncHttpClient
      * @return void
      * @throws \Throwable
      */
-    private function sleepRetryDelay(Request $request, int $attempt, ?RequestOptions $options = null): void
-    {
+    private function sleepRetryDelay(
+        Request $request,
+        int $attempt,
+        ?RequestOptions $options = null,
+        ?int $status = null,
+        ?Headers $headers = null
+    ): void {
         $options ??= $request->options ?? $this->options;
-        $delayMs = $options->retryDelayMs;
-        if ($options->exponentialBackoff) {
-            $delayMs *= 2 ** ($attempt - 1);
-        }
+        $delayMs = $this->calculateRetryDelayMs($attempt, $options, $status, $headers);
 
         if ($options->totalDeadlineNs !== null) {
             $remainingMs = max(0, (int)(($options->totalDeadlineNs - hrtime(true)) / 1_000_000));
@@ -684,6 +703,66 @@ final class AsyncHttpClient
         }
         $this->loop->sleep($delayMs / 1000);
         $this->ensureDeadline($options);
+    }
+
+    private function calculateRetryDelayMs(
+        int $attempt,
+        RequestOptions $options,
+        ?int $status = null,
+        ?Headers $headers = null
+    ): int {
+        $delayMs = $options->retryJitter->delay(
+            RetryJitter::capForAttempt($options->retryDelayMs, $attempt, $options->exponentialBackoff)
+        );
+
+        if (!$options->respectRetryAfter || $status !== 503 || $headers === null) {
+            return $delayMs;
+        }
+
+        $retryAfterMs = self::parseRetryAfterMs($headers->get('Retry-After'), $options->maxRetryAfterMs);
+
+        return $retryAfterMs === null ? $delayMs : $retryAfterMs;
+    }
+
+    private static function parseRetryAfterMs(?string $value, int $maxRetryAfterMs): ?int
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim($value);
+        if (preg_match('/^\d+$/D', $value) === 1) {
+            $seconds = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+            if ($seconds === false) {
+                return $maxRetryAfterMs;
+            }
+            if ($seconds > intdiv($maxRetryAfterMs, 1000)) {
+                return $maxRetryAfterMs;
+            }
+
+            return min($maxRetryAfterMs, $seconds * 1000);
+        }
+
+        $date = DateTimeImmutable::createFromFormat(
+            'D, d M Y H:i:s \G\M\T',
+            $value,
+            new DateTimeZone('GMT')
+        );
+        $errors = DateTimeImmutable::getLastErrors();
+        if (
+            $date === false
+            || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+            || $date->format('D, d M Y H:i:s \G\M\T') !== $value
+        ) {
+            return null;
+        }
+
+        $seconds = max(0, $date->getTimestamp() - time());
+        if ($seconds > intdiv($maxRetryAfterMs, 1000)) {
+            return $maxRetryAfterMs;
+        }
+
+        return min($maxRetryAfterMs, $seconds * 1000);
     }
 
     /**
@@ -713,7 +792,7 @@ final class AsyncHttpClient
                     );
 
                     if ($this->shouldRetry($request, $exception)) {
-                        $this->sleepRetryDelay($request, $attempt, $options);
+                        $this->sleepRetryDelay($request, $attempt, $options, $response->status(), $response->headers());
                         continue;
                     }
                 }

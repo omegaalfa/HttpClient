@@ -132,4 +132,18 @@ final class SseParserTest extends TestCase
 
         $event->json();
     }
+
+    public function testJsonDecodingDoesNotExposeThePayloadAndPreservesTheCause(): void
+    {
+        $event = new SseEvent('{not json session_token=SECRET-ABC123');
+
+        try {
+            $event->json();
+            self::fail('Expected invalid SSE JSON to throw.');
+        } catch (RuntimeException $exception) {
+            self::assertSame('Invalid SSE JSON payload', $exception->getMessage());
+            self::assertStringNotContainsString('SECRET-ABC123', $exception->getMessage());
+            self::assertInstanceOf(\JsonException::class, $exception->getPrevious());
+        }
+    }
 }

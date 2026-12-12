@@ -54,14 +54,12 @@ do gate mínimo de release.
 
 ## P2 — segurança e resiliência
 
-Adicionar um limite configurável de bytes para respostas materializadas e fixtures de IPv4/IPv6, proxy CONNECT,
-política de redirects e retenção de recursos. Documentar a política de destino contra SSRF
-como responsabilidade da aplicação.
+Manter as fixtures de IPv4/IPv6, proxy CONNECT, política de redirects e retenção
+de recursos. Documentar a política de destino contra SSRF como responsabilidade
+da aplicação.
 
 ### Critérios de aceitação de P2
 
-- Um limite configurado de bytes para respostas materializadas interrompe a operação antes do crescimento ilimitado
-  e tem testes para comportamento no limite, ultrapassagem e limpeza.
 - Os testes de IPv4, IPv6, proxy HTTP, proxy CONNECT, política de credenciais em redirects e retenção
   de recursos passam de forma determinística, sem acesso à rede externa.
 - A revisão de segurança não registra CRLF, ambiguidade de framing, downgrade de TLS
@@ -80,3 +78,15 @@ e publicar apenas medições capturadas sob condições equivalentes.
   de conexões e taxa de erro para os modos materializado, streaming e keep-alive.
 - Nenhuma afirmação de desempenho é publicada sem que o comando exato, o ambiente e
   o conjunto de dados sejam reproduzíveis por outro mantenedor.
+
+## Compatibilidade futura da versão 2.0
+
+- Reavaliar a mutabilidade de `RequestOptions` e introduzir um contrato de
+  imutabilidade profunda ou compatível com `readonly` somente com um plano
+  explícito de migração. Até lá, as propriedades públicas permanecem mutáveis
+  por compatibilidade retroativa.
+- Substituir, na próxima versão major, o clamp silencioso de valores negativos
+  em `withRetries()`, `withRetryDelay()` e `withFollowRedirects()` por
+  `InvalidArgumentException`. O critério de aceitação exige testes que verifiquem
+  a exceção e uma entrada correspondente de quebra de compatibilidade no
+  `CHANGELOG.md`.
