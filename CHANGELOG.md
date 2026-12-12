@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Redacted SSE payloads from JSON decoding exception messages while preserving
+  the original `JsonException` as the previous exception.
+- Corrected the roadmap and documented the current mutable `RequestOptions`
+  contract in English and Brazilian Portuguese.
 - Hardened response framing and gzip decoding with bounded incremental output,
   64 MiB response/decompressed defaults, chunked line/chunk/trailer limits, and
   strict rejection of invalid residual or truncated data.
