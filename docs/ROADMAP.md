@@ -83,3 +83,7 @@ and publish only measurements captured under equivalent conditions.
 - Reassess `RequestOptions` mutability and introduce a deeply immutable or
   readonly-compatible contract only with an explicit migration plan. Until then,
   public properties remain mutable for backward compatibility.
+- Replace the silent clamping of negative values in `withRetries()`,
+  `withRetryDelay()` and `withFollowRedirects()` with `InvalidArgumentException`
+  in the next major version. Acceptance requires exception tests and a
+  corresponding breaking-change entry in `CHANGELOG.md`.

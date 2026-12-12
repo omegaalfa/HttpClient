@@ -289,6 +289,11 @@ Key defaults: retries disabled, TLS verified, keep-alive and compression
 disabled, up to three redirects, connection timeout of 10 s, read timeout of 30 s,
 write timeout of 30 s and total operation timeout of 60 s.
 
+Negative values passed to `withRetries()`, `withRetryDelay()` or
+`withFollowRedirects()` are currently normalized to `0`. This clamp is
+deprecated: a future major version will throw `InvalidArgumentException` for
+negative values. Use zero or a positive value explicitly.
+
 ### Buffered response
 
 `Response` provides `status()`, `headers()`, `body()`, `text()`, `json()`,

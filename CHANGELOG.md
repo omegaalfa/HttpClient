@@ -4,6 +4,9 @@
 
 - Redacted SSE payloads from JSON decoding exception messages while preserving
   the original `JsonException` as the previous exception.
+- Deprecated the silent normalization of negative retry and redirect options to
+  zero; a future major version is planned to reject them with
+  `InvalidArgumentException`.
 - Corrected the roadmap and documented the current mutable `RequestOptions`
   contract in English and Brazilian Portuguese.
 - Hardened response framing and gzip decoding with bounded incremental output,

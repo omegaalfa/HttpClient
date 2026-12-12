@@ -291,6 +291,11 @@ Padrões relevantes: retries desativados, TLS verificado, keep-alive e compress�
 desativados, até três redirects, timeout de conexão de 10 s, leitura de 30 s,
 escrita de 30 s e operação total de 60 s.
 
+Valores negativos passados a `withRetries()`, `withRetryDelay()` ou
+`withFollowRedirects()` são atualmente normalizados para `0`. Esse clamp está
+descontinuado: uma versão major futura lançará `InvalidArgumentException` para
+valores negativos. Use explicitamente zero ou um valor positivo.
+
 ### Resposta materializada
 
 `Response` oferece `status()`, `headers()`, `body()`, `text()`, `json()`,

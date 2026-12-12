@@ -85,3 +85,8 @@ e publicar apenas medições capturadas sob condições equivalentes.
   imutabilidade profunda ou compatível com `readonly` somente com um plano
   explícito de migração. Até lá, as propriedades públicas permanecem mutáveis
   por compatibilidade retroativa.
+- Substituir, na próxima versão major, o clamp silencioso de valores negativos
+  em `withRetries()`, `withRetryDelay()` e `withFollowRedirects()` por
+  `InvalidArgumentException`. O critério de aceitação exige testes que verifiquem
+  a exceção e uma entrada correspondente de quebra de compatibilidade no
+  `CHANGELOG.md`.
