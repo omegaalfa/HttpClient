@@ -162,6 +162,37 @@ final class RequestOptions
         return $clone;
     }
 
+    public RetryJitter $retryJitter = RetryJitter::None;
+
+    public bool $respectRetryAfter = false;
+
+    public int $maxRetryAfterMs = 60000;
+
+    public function withRetryJitter(RetryJitter $jitter): self
+    {
+        $clone = clone $this;
+        $clone->retryJitter = $jitter;
+        return $clone;
+    }
+
+    public function withRespectRetryAfter(bool $enabled = true): self
+    {
+        $clone = clone $this;
+        $clone->respectRetryAfter = $enabled;
+        return $clone;
+    }
+
+    public function withMaxRetryAfterMs(int $milliseconds): self
+    {
+        if ($milliseconds < 0) {
+            throw new InvalidArgumentException('maxRetryAfterMs must not be negative');
+        }
+
+        $clone = clone $this;
+        $clone->maxRetryAfterMs = $milliseconds;
+        return $clone;
+    }
+
     public function withFollowRedirects(int|bool $value): self
     {
         $clone = clone $this;

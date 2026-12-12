@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Omegaalfa\HttpClient\Http;
 
 use Omegaalfa\HttpClient\Http\RequestOptions;
+use Omegaalfa\HttpClient\Http\RetryJitter;
 use Omegaalfa\HttpClient\Http\Headers;
 use Omegaalfa\HttpClient\Http\CookieJar;
 use PHPUnit\Framework\TestCase;
@@ -20,6 +21,9 @@ final class RequestOptionsTest extends TestCase
         self::assertTrue($options->sendJson);
         self::assertSame(0, $options->retries);
         self::assertSame(100, $options->retryDelayMs);
+        self::assertSame(RetryJitter::None, $options->retryJitter);
+        self::assertFalse($options->respectRetryAfter);
+        self::assertSame(60000, $options->maxRetryAfterMs);
         self::assertSame(3, $options->followRedirects);
         self::assertTrue($options->verifySsl);
         self::assertFalse($options->keepAlive);
@@ -119,6 +123,25 @@ final class RequestOptionsTest extends TestCase
 
         $fixedRedirect = $options->withFollowRedirects(10);
         self::assertSame(10, $fixedRedirect->followRedirects);
+    }
+
+    public function testRetryAfterOptionsAreCopiedAndValidated(): void
+    {
+        $base = new RequestOptions();
+        $changed = $base
+            ->withRetryJitter(RetryJitter::Full)
+            ->withRespectRetryAfter()
+            ->withMaxRetryAfterMs(5000);
+
+        self::assertSame(RetryJitter::None, $base->retryJitter);
+        self::assertFalse($base->respectRetryAfter);
+        self::assertSame(60000, $base->maxRetryAfterMs);
+        self::assertSame(RetryJitter::Full, $changed->retryJitter);
+        self::assertTrue($changed->respectRetryAfter);
+        self::assertSame(5000, $changed->maxRetryAfterMs);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $base->withMaxRetryAfterMs(-1);
     }
 
     public function testSslKeepAliveAndTimeouts(): void
